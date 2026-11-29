@@ -1,3 +1,4 @@
+import { ClassifiedGuard } from '../auth/guards/classified.guard.js';
 import {
   Body,
   Controller,
@@ -16,7 +17,7 @@ import { CreateCulturaDto } from './dto/create-cultura.dto.js';
 import { UpdateCulturaDto } from './dto/update-cultura.dto.js';
 
 @Controller('culturas')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ClassifiedGuard)
 export class CulturasController {
   constructor(private readonly culturas: CulturasService) {}
 

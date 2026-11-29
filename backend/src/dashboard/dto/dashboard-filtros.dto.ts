@@ -6,24 +6,28 @@ export class DashboardFiltrosDto {
   @Type(() => Number)
   @IsInt({ message: 'propriedade_id deve ser inteiro' })
   @Min(1, { message: 'propriedade_id deve ser positivo' })
+  @Max(2147483647)
   propriedade_id?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'talhao_id deve ser inteiro' })
   @Min(1, { message: 'talhao_id deve ser positivo' })
+  @Max(2147483647)
   talhao_id?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'cultura_id deve ser inteiro' })
   @Min(1, { message: 'cultura_id deve ser positivo' })
+  @Max(2147483647)
   cultura_id?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'sensor_id deve ser inteiro' })
   @Min(1, { message: 'sensor_id deve ser positivo' })
+  @Max(2147483647)
   sensor_id?: number;
 
   @IsOptional()
@@ -46,6 +50,7 @@ export class HistoricoFiltrosDto extends DashboardFiltrosDto {
   @Type(() => Number)
   @IsInt({ message: 'page deve ser inteiro' })
   @Min(1, { message: 'page deve ser no mínimo 1' })
+  @Max(2147483647)
   page = 1;
 
   @IsOptional()

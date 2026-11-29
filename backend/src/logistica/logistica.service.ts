@@ -1,3 +1,4 @@
+import { type PropertyScope } from '../auth/authorization.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -13,6 +14,11 @@ import {
   ListLogisticaDto,
   ResumoLogisticaDto,
 } from './dto/list-logistica.dto.js';
+
+// Retained historical implementation; the module is not registered in AppModule.
+function legacyScope(scope: PropertyScope): Prisma.Operacao_LogisticaWhereInput {
+  return scope === null ? {} : { colheita: { talhao_cultura: { talhao: { propriedade_id: { in: scope } } } } };
+}
 
 const includeOperacao = {
   empresa: { select: { id: true, razao_social: true, nome_fantasia: true } },
@@ -40,7 +46,7 @@ const includeOperacao = {
 export class LogisticaService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateLogisticaDto) {
+  async create(dto: CreateLogisticaDto, scope: PropertyScope = []) {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.validarVinculo(
@@ -48,6 +54,7 @@ export class LogisticaService {
           dto.empresa_id,
           dto.colheita_id,
           dto.data_prevista,
+          scope,
         );
         return tx.operacao_Logistica.create({
           data: {
@@ -67,12 +74,12 @@ export class LogisticaService {
     }
   }
 
-  async update(id: number, dto: UpdateLogisticaDto) {
+  async update(id: number, dto: UpdateLogisticaDto, scope: PropertyScope = []) {
     if (!Object.values(dto).some((value) => value !== undefined))
       throw new BadRequestException('Informe ao menos um campo para edição');
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const atual = await tx.operacao_Logistica.findUnique({ where: { id } });
+        const atual = await tx.operacao_Logistica.findUnique({ where: { id, AND: [legacyScope(scope)] } });
         if (!atual)
           throw new NotFoundException('Operação logística não encontrada');
         await this.validarVinculo(
@@ -82,9 +89,10 @@ export class LogisticaService {
           dto.data_prevista !== undefined
             ? dto.data_prevista
             : atual.data_prevista?.toISOString(),
+          scope,
         );
         return tx.operacao_Logistica.update({
-          where: { id },
+          where: { id, AND: [legacyScope(scope)] },
           data: this.dados(dto),
           include: includeOperacao,
         });
@@ -94,8 +102,8 @@ export class LogisticaService {
     }
   }
 
-  async findAll(dto: ListLogisticaDto) {
-    const where = this.filtros(dto);
+  async findAll(dto: ListLogisticaDto, scope: PropertyScope = []) {
+    const where = { AND: [this.filtros(dto), legacyScope(scope)] };
     const [data, total] = await Promise.all([
       this.prisma.operacao_Logistica.findMany({
         where,
@@ -117,9 +125,9 @@ export class LogisticaService {
     };
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, scope: PropertyScope = []) {
     const operacao = await this.prisma.operacao_Logistica.findUnique({
-      where: { id },
+      where: { id, AND: [legacyScope(scope)] },
       include: includeOperacao,
     });
     if (!operacao)
@@ -127,8 +135,8 @@ export class LogisticaService {
     return operacao;
   }
 
-  async resumo(dto: ResumoLogisticaDto) {
-    const where = this.filtros(dto);
+  async resumo(dto: ResumoLogisticaDto, scope: PropertyScope = []) {
+    const where = { AND: [this.filtros(dto), legacyScope(scope)] };
     const [totais, grupos] = await Promise.all([
       this.prisma.operacao_Logistica.aggregate({
         where,
@@ -158,12 +166,13 @@ export class LogisticaService {
     tx: Prisma.TransactionClient,
     empresaId: number,
     colheitaId: number,
-    data?: string | null,
+    data: string | null | undefined,
+    scope: PropertyScope,
   ) {
     const [empresa, colheita] = await Promise.all([
       tx.empresa.findUnique({ where: { id: empresaId }, select: { id: true } }),
       tx.colheita.findUnique({
-        where: { id: colheitaId },
+        where: { id: colheitaId, ...(scope === null ? {} : { AND: [{ talhao_cultura: { talhao: { propriedade_id: { in: scope } } } }] }) },
         include: {
           talhao_cultura: {
             include: { talhao: { include: { propriedade: true } } },

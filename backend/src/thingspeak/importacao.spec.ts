@@ -18,7 +18,7 @@ describe('Importação ThingSpeak', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 9 }),
       },
-      $queryRaw: vi.fn().mockResolvedValue([]),
+      $queryRaw: vi.fn().mockImplementation(async (strings: TemplateStringsArray) => strings.join('').includes('FOR SHARE') ? [{ status: 'ativo' }] : []),
       $transaction: vi.fn(),
     };
     db.$transaction.mockImplementation((callback: (tx: unknown) => unknown) =>
@@ -40,16 +40,31 @@ describe('Importação ThingSpeak', () => {
     expect(await service.salvarUltimaMedicao()).toMatchObject({
       importada: true,
     });
-    expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(db.$queryRaw).toHaveBeenCalledTimes(2);
     expect(db.medicao.create).toHaveBeenCalledWith({
       data: {
         sensor_id: 1,
         temperatura: 28.5,
         umidade: 62,
+        umidade_solo: null,
+        luminosidade: null,
+        precipitacao: null,
+        pressao: null,
         data_hora: new Date('2026-01-01T00:00:00Z'),
       },
     });
     expect(alerts.checkAndCreateAlerts).toHaveBeenCalledWith(9, 1);
+  });
+  it('preserva os cinco campos incluindo zeros', async () => {
+    vi.mocked(service.buscarDados).mockResolvedValue({
+      feeds: [{ field1: '25', field2: '50', field3: '0', field4: '1200', field5: '0', created_at: '2026-01-01T00:00:00Z' }],
+    });
+    await service.salvarUltimaMedicao();
+    expect(db.medicao.create).toHaveBeenCalledWith({ data: {
+      sensor_id: 1, temperatura: 25, umidade: 50, umidade_solo: 0,
+      luminosidade: 1200, precipitacao: 0, pressao: null,
+      data_hora: new Date('2026-01-01T00:00:00Z'),
+    } });
   });
   it('repetição não grava nem duplica alertas', async () => {
     db.medicao.findFirst.mockResolvedValue({ id: 9 });

@@ -12,7 +12,7 @@ Para a documentação completa de arquitetura, regras de negócio e guia dos pr�
 1. **Configurar variáveis de ambiente (`.env`):**
    ```env
    DATABASE_URL="postgresql://postgres:1234@localhost:5432/postgres?schema=public"
-   DEVICE_API_KEY="iot-simulator-secret-2026"
+   DEVICE_API_KEY="substitua-por-uma-chave-local"
    JWT_SECRET="gere-uma-chave-longa-e-aleatoria"
    JWT_EXPIRES_IN="1h"
    SEED_ADMIN_NOME="Administrador"
@@ -123,3 +123,5 @@ Identificação natural: culturas pelo nome exato; empresa pela razão social; p
 O CNPJ fictício `99.999.999/0001-91` tem formato e dígitos verificadores válidos; isso não comprova disponibilidade em cadastro oficial. O script verifica colisão no banco nos formatos com e sem pontuação e aborta a transação se esse documento pertencer a outra empresa. Nenhuma empresa real é atualizada ou vinculada por esse documento. Datas e valores de demonstração são fixos para permitir repetição.
 
 Use o id de Cultura Manga (ou Uva fresca) em `culturaId` na coleção [docs/E7.postman_collection.json](../docs/E7.postman_collection.json). Guarde também `empresa_id` e `colheita_id` para a futura Etapa C; este script não cria operações logísticas nem vínculos de usuários com empresas.
+
+Configuração do simulador IoT: `DEVICE_API_KEY` é obrigatória para envio à API local, sem fallback. Para ThingSpeak, definir explicitamente `THINGSPEAK_CHANNEL_ID`, `THINGSPEAK_WRITE_API_KEY` e `THINGSPEAK_DEVICE` (código presente em `DISPOSITIVOS_SIMULADOS`). Deixar as três vazias desabilita ThingSpeak no modo local. `--only-thingspeak` ou `SIMULATOR_LOCAL_API=false` exige as três e dispensa a chave local. O simulador envia os cinco campos; intervalo mínimo de escrita: 15 segundos. Ver `backend/.env.example`.

@@ -1,3 +1,4 @@
+import { propertyWhere, type PropertyScope } from '../auth/authorization.service.js';
 import {
   BadRequestException,
   Injectable,
@@ -7,6 +8,14 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { CreateReadingDto } from './dto/create-reading.dto.js';
+import { assertTalhaoRecebeLeituras } from '../lotes/ingestao-talhao.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { HistoricoReadingsDto } from './dto/historico-readings.dto.js';
+
+const readingInclude = {
+  sensor: { include: { dispositivo: { include: { talhao: true } } } },
+  alertas: true,
+} satisfies Prisma.MedicaoInclude;
 
 @Injectable()
 export class ReadingsService {
@@ -29,7 +38,9 @@ export class ReadingsService {
         throw new BadRequestException('Data/hora da leitura inválida.');
       }
 
-      const medicao = await this.prisma.medicao.create({
+      const medicao = await this.prisma.$transaction(async (tx) => {
+        await assertTalhaoRecebeLeituras(tx, sensor.id);
+        return tx.medicao.create({
         data: {
           sensor_id: sensor.id,
           data_hora: dataHora,
@@ -51,6 +62,7 @@ export class ReadingsService {
             },
           },
         },
+        });
       });
 
       // Requisito 9.1: Processa alertas climáticos automaticamente
@@ -88,8 +100,8 @@ export class ReadingsService {
     dataInicio?: string | Date;
     dataFim?: string | Date;
     limit?: number;
-  }) {
-    const where: any = {};
+  }, scope: PropertyScope = []) {
+    const where: any = { AND: [propertyWhere(scope, 'readings')] };
 
     if (filters?.sensorId) {
       where.sensor_id = filters.sensorId;
@@ -149,8 +161,16 @@ export class ReadingsService {
   /**
    * Requisito 6.5: Consultar sensores com sua última leitura registrada.
    */
-  async findLatestReadings() {
+  async findLatestReadings(scope: PropertyScope = [], filters: { talhaoId?: number; propriedadeId?: number } = {}) {
     const sensores = await this.prisma.sensor.findMany({
+      where: { AND: [
+        propertyWhere(scope, 'dashboard'),
+        { dispositivo: {
+          ...(filters.talhaoId === undefined ? {} : { talhao_id: filters.talhaoId }),
+          ...(filters.propriedadeId === undefined ? {} : { talhao: { propriedade_id: filters.propriedadeId } }),
+        } },
+      ] },
+      orderBy: { id: 'asc' },
       include: {
         dispositivo: {
           include: {
@@ -162,9 +182,7 @@ export class ReadingsService {
           },
         },
         medicoes: {
-          orderBy: {
-            data_hora: 'desc',
-          },
+          orderBy: [{ data_hora: 'desc' }, { id: 'desc' }],
           take: 1,
         },
       },
@@ -181,6 +199,43 @@ export class ReadingsService {
         ultimaLeitura,
       };
     });
+  }
+
+  async historico(dto: HistoricoReadingsDto, scope: PropertyScope = []) {
+    if (!Number.isInteger(dto.page) || dto.page < 1 || !Number.isInteger(dto.limit) || dto.limit < 1 || dto.limit > 1000 || (dto.page - 1) * dto.limit > 2147483647) {
+      throw new BadRequestException('Paginação inválida ou fora do limite suportado.');
+    }
+    if (dto.dataInicio && dto.dataFim && new Date(dto.dataInicio) > new Date(dto.dataFim)) {
+      throw new BadRequestException('dataInicio deve ser anterior ou igual a dataFim.');
+    }
+    const where: Prisma.MedicaoWhereInput = {
+      AND: [
+        propertyWhere(scope, 'readings'),
+        {
+          ...(dto.sensorId === undefined ? {} : { sensor_id: dto.sensorId }),
+          sensor: { dispositivo: {
+            ...(dto.talhaoId === undefined ? {} : { talhao_id: dto.talhaoId }),
+            ...(dto.codigoDispositivo === undefined ? {} : { codigo: dto.codigoDispositivo }),
+            ...(dto.propriedadeId === undefined ? {} : { talhao: { propriedade_id: dto.propriedadeId } }),
+          } },
+          ...(dto.dataInicio || dto.dataFim ? { data_hora: {
+            ...(dto.dataInicio ? { gte: new Date(dto.dataInicio) } : {}),
+            ...(dto.dataFim ? { lte: new Date(dto.dataFim) } : {}),
+          } } : {}),
+        },
+      ],
+    };
+    // Count and rows share the same scope and database snapshot within this request.
+    return this.prisma.$transaction(async (tx) => {
+      const [data, total] = await Promise.all([
+        tx.medicao.findMany({ where, include: readingInclude,
+          orderBy: [{ data_hora: 'desc' }, { id: 'desc' }],
+          skip: (dto.page - 1) * dto.limit, take: dto.limit,
+        }),
+        tx.medicao.count({ where }),
+      ]);
+      return { data, meta: { page: dto.page, limit: dto.limit, total, totalPages: Math.ceil(total / dto.limit) } };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   /**

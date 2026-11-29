@@ -70,4 +70,26 @@ describe('CulturasService', () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+  it('listagem devolve IDs, nome e variedade para seletores, sem fabricar parâmetros', async () => {
+    const rows = [{ id: 2, nome: 'Uva', variedade: 'Teste', temperatura_min: 18, temperatura_max: 32, umidade_min: 40, umidade_max: 80, ciclo_medio_dias: null, descricao: null }];
+    db.cultura.findMany.mockResolvedValue(rows);
+    await expect(service.findAll()).resolves.toEqual(rows);
+    expect(rows[0]).not.toHaveProperty('ph_min');
+    expect(rows[0]).not.toHaveProperty('umidade_solo_min');
+    expect(db.cultura.findMany).toHaveBeenCalledWith({ orderBy: [{ nome: 'asc' }, { id: 'asc' }] });
+  });
+  it('lista vazia continua sendo []', async () => {
+    db.cultura.findMany.mockResolvedValue([]);
+    await expect(service.findAll()).resolves.toEqual([]);
+  });
+  it('PATCH compara limites com os valores persistidos e preserva valores omitidos', async () => {
+    db.cultura.findUnique.mockResolvedValue({ id: 2, nome: 'Uva', temperatura_min: 18, temperatura_max: 32, umidade_min: 40, umidade_max: 80 });
+    await expect(service.update(2, { temperatura_min: 33 })).rejects.toThrow(BadRequestException);
+    await service.update(2, { descricao: 'Descrição' });
+    expect(db.cultura.update).toHaveBeenCalledWith({ where: { id: 2 }, data: { descricao: 'Descrição' } });
+  });
+  it.each(['ph_min', 'ph_max', 'umidade_solo_min', 'umidade_solo_max'])('não aceita parâmetro agronômico inexistente %s', async (field) => {
+    const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true });
+    await expect(pipe.transform({ nome: 'Uva', [field]: 5 }, { type: 'body', metatype: CreateCulturaDto })).rejects.toThrow(BadRequestException);
+  });
 });

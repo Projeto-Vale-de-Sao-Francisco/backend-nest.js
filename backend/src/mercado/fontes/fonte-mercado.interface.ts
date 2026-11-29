@@ -11,6 +11,7 @@ export interface RegistroMercado {
 export interface CulturaMercado {
   id: number;
   nome: string;
+  variedade?: string | null;
 }
 
 export interface OpcoesFonteMercado {

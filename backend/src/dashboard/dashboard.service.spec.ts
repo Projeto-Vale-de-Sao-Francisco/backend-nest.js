@@ -22,6 +22,10 @@ const leitura = {
   data_hora: new Date('2026-10-12T15:00:00Z'),
   temperatura: 35,
   umidade: 60,
+  umidade_solo: 0,
+  luminosidade: null,
+  precipitacao: 0,
+  pressao: 1013,
   sensor: {
     id: 5,
     tipo: 'temperatura_umidade',
@@ -34,6 +38,7 @@ const leitura = {
       talhao: {
         id: 2,
         nome: 'Lote 2',
+        codigo: 'T-01',
         propriedade_id: 1,
         propriedade: { id: 1, nome: 'Fazenda' },
         culturas: [
@@ -60,6 +65,12 @@ describe('DashboardService', () => {
       count: ReturnType<typeof vi.fn>;
     };
     sensor: { count: ReturnType<typeof vi.fn> };
+    propriedade: { count: ReturnType<typeof vi.fn> };
+    talhao: { count: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
+    dispositivo: { count: ReturnType<typeof vi.fn> };
+    alerta: { groupBy: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+    $queryRaw: ReturnType<typeof vi.fn>;
   };
   let service: DashboardService;
 
@@ -69,11 +80,17 @@ describe('DashboardService', () => {
         findFirst: vi.fn().mockResolvedValue(leitura),
         findMany: vi.fn().mockResolvedValue([leitura]),
         aggregate: vi.fn().mockResolvedValue({
-          _avg: { temperatura: 29.5, umidade: 61.2 },
+          _avg: { temperatura: 29.5, umidade: 61.2, umidade_solo: 0 },
         }),
         count: vi.fn().mockResolvedValue(1),
       },
       sensor: { count: vi.fn().mockResolvedValue(2) },
+      propriedade: { count: vi.fn().mockResolvedValue(1) },
+      talhao: { count: vi.fn().mockResolvedValue(1), findMany: vi.fn().mockResolvedValue([{ codigo: 'T-01' }]) },
+      dispositivo: { count: vi.fn().mockResolvedValue(1) },
+      alerta: { groupBy: vi.fn().mockResolvedValue([{ nivel: 'CRITICO', _count: { _all: 2 } }]) },
+      $transaction: vi.fn().mockImplementation((callback) => callback(db)),
+      $queryRaw: vi.fn().mockResolvedValue([]),
     };
     service = new DashboardService(db as unknown as PrismaService);
   });
@@ -110,13 +127,13 @@ describe('DashboardService', () => {
   it('responde adequadamente quando não existem medições', async () => {
     db.medicao.findFirst.mockResolvedValueOnce(null);
     db.medicao.aggregate.mockResolvedValueOnce({
-      _avg: { temperatura: null, umidade: null },
+      _avg: { temperatura: null, umidade: null, umidade_solo: null },
     });
     db.medicao.count.mockResolvedValueOnce(0);
     const resultado = await service.resumo({});
     expect(resultado.atual).toBeNull();
     expect(resultado.ultima_comunicacao).toBeNull();
-    expect(resultado.medias).toEqual({ temperatura: null, umidade: null });
+    expect(resultado.medias).toEqual({ temperatura: null, umidade: null, umidade_solo: null });
     expect(resultado.mensagem).toContain('Nenhuma medição');
   });
 
@@ -181,5 +198,57 @@ describe('DashboardService', () => {
         { type: 'query', metatype: HistoricoFiltrosDto },
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('preserva telemetria, unidades cadastradas, timestamps, zero e null no histórico', async () => {
+    const result = await service.historico({ page: 1, limit: 100 }, [1]);
+    expect(result.data[0]).toMatchObject({ temperatura: 35, umidade: 60, umidade_solo: 0, luminosidade: null, precipitacao: 0, pressao: 1013, data_hora: leitura.data_hora, sensor: { id: 5, unidade_medida: '°C, %' }, talhao: { codigo: 'T-01' } });
+    expect(db.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'RepeatableRead' });
+    const select = db.medicao.findMany.mock.calls[0][0].select;
+    for (const field of ['temperatura', 'umidade', 'umidade_solo', 'luminosidade', 'precipitacao', 'pressao', 'data_hora']) expect(select[field]).toBe(true);
+  });
+  it('soma alertas pela distribuição persistida sem inventar níveis', async () => {
+    db.alerta.groupBy.mockResolvedValue([{ nivel: 'CRITICO', _count: { _all: 2 } }, { nivel: 'LEGADO', _count: { _all: 1 } }]);
+    const result = await service.resumo({ data_inicio: '2026-11-01', data_fim: '2026-11-02', sensor_id: 5 }, [1]);
+    expect(result.alertas_ativos).toBe(3);
+    expect(result.alertas_por_criticidade).toEqual([{ criticidade: 'CRITICO', total: 2 }, { criticidade: 'LEGADO', total: 1 }]);
+    expect(db.alerta.groupBy.mock.calls[0][0].where).toEqual({ AND: [{ medicao: { sensor: { dispositivo: { talhao: { propriedade_id: { in: [1] } } } } } }, { status: 'ativo', medicao: { sensor_id: 5 }, data_hora: { gte: new Date('2026-11-01Z'), lte: new Date('2026-11-02T23:59:59.999Z') } }] });
+    expect(result.medias.umidade_solo).toBe(0);
+  });
+  it.each([{ page: 0, limit: 1 }, { page: 1, limit: 501 }, { page: 2147483647, limit: 500 }])('nega paginação inválida %j antes da consulta', async (dto) => {
+    await expect(service.historico(dto, null)).rejects.toThrow(BadRequestException);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+  it('indicadores usam códigos autorizados e SQL parametrizado, sem equivalência de fazenda_id', async () => {
+    await service.indicadores({ talhoes: 'T-01,BV-03', propriedade_id: 1 }, [1]);
+    const sql = db.$queryRaw.mock.calls[0][0];
+    expect(sql.values).toEqual(['T-01']);
+    expect(sql.sql).toContain('FROM analytics.indicadores_talhao');
+    expect(sql.sql).toContain('WHERE talhao_codigo IN (?)');
+    expect(sql.sql).not.toContain('T-01');
+    expect(sql.sql).not.toContain('fazenda_id =');
+    expect(db.talhao.findMany.mock.calls[0][0].where.AND).toContainEqual({ propriedade_id: { in: [1] } });
+  });
+  it('ADMIN lê indicadores globais e respeita filtro explícito por código', async () => {
+    await service.indicadores({}, null);
+    expect(db.$queryRaw.mock.calls[0][0].sql).not.toContain('WHERE');
+    expect(db.talhao.findMany).not.toHaveBeenCalled();
+    await service.indicadores({ talhoes: ' bv-03 ' }, null);
+    expect(db.$queryRaw.mock.calls[1][0].values).toEqual(['BV-03']);
+  });
+  it('ADMIN com filtro de ID local também resolve os códigos locais', async () => {
+    await service.indicadores({ talhao_id: 2 }, null);
+    expect(db.talhao.findMany).toHaveBeenCalledOnce();
+    expect(db.$queryRaw.mock.calls[0][0].values).toEqual(['T-01']);
+  });
+  it('sem escopo ou sem códigos locais não consulta analytics', async () => {
+    expect(await service.indicadores({})).toEqual([]);
+    db.talhao.findMany.mockResolvedValue([]);
+    expect(await service.indicadores({}, [1])).toEqual([]);
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+  it('analytics indisponível retorna 503 sem fallback ou detalhes do driver', async () => {
+    db.$queryRaw.mockRejectedValue(new Error('private driver error'));
+    await expect(service.indicadores({}, null)).rejects.toMatchObject({ status: 503, message: 'Dados analíticos indisponíveis no momento' });
   });
 });

@@ -1,6 +1,21 @@
 # Dependências
 node_modules/
 
+# Python: caches e ambientes virtuais locais
+__pycache__/
+*.pyc
+.venv/
+venv/
+.virtualenv/
+virtualenv/
+env/
+.env/
+
+# Manifestos locais de importação; preservar modelo e originais da plataforma
+/backend/import-data/manifest*.json
+!/backend/import-data/manifest.template.json
+/backend/import-data/local/
+
 # Build
 dist/
 build/

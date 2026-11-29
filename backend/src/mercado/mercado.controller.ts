@@ -1,3 +1,4 @@
+import { ClassifiedGuard } from '../auth/guards/classified.guard.js';
 import {
   Body,
   Controller,
@@ -24,11 +25,17 @@ import { ListValorMercadoDto } from './dto/list-valor-mercado.dto.js';
 import { MercadoService } from './mercado.service.js';
 import { UpdateValorMercadoDto } from './dto/update-valor-mercado.dto.js';
 import { ResumoMercadoDto } from './dto/resumo-mercado.dto.js';
+import { SerieMercadoDto } from './dto/serie-mercado.dto.js';
 
 @Controller('mercado')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ClassifiedGuard)
 export class MercadoController {
   constructor(private readonly mercado: MercadoService) {}
+
+  @Get('serie')
+  serie(@Query() dto: SerieMercadoDto) {
+    return this.mercado.serie(dto);
+  }
 
   @Post()
   @UseGuards(RolesGuard)

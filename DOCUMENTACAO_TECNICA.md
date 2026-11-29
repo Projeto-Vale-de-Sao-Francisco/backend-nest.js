@@ -139,7 +139,7 @@ O sistema diferencia **Dispositivo** (hardware físico fixado no talhão) de **S
 Crie ou confirme o arquivo `backend/.env` com as configurações:
 ```env
 DATABASE_URL="postgresql://postgres:1234@localhost:5432/postgres?schema=public"
-DEVICE_API_KEY="iot-simulator-secret-2026"
+DEVICE_API_KEY="substitua-por-uma-chave-local"
 PORT=3000
 ```
 
@@ -191,3 +191,5 @@ npm test          # Executa todos os testes unitários
 npm run build     # Confirma se o build TypeScript está íntegro
 ```
 
+
+Configuração do simulador IoT: `DEVICE_API_KEY` é obrigatória para envio à API local, sem fallback. Para ThingSpeak, definir explicitamente `THINGSPEAK_CHANNEL_ID`, `THINGSPEAK_WRITE_API_KEY` e `THINGSPEAK_DEVICE` (código presente em `DISPOSITIVOS_SIMULADOS`). Deixar as três vazias desabilita ThingSpeak no modo local. `--only-thingspeak` ou `SIMULATOR_LOCAL_API=false` exige as três e dispensa a chave local. O simulador envia os cinco campos; intervalo mínimo de escrita: 15 segundos. Ver `backend/.env.example`.

@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -9,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 
 describe('API contracts (e2e)', () => {
   let app: INestApplication;
+  let adminToken: string;
   const devices = {
     findAll: vi.fn().mockResolvedValue([]),
     create: vi.fn(),
@@ -19,12 +21,12 @@ describe('API contracts (e2e)', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
-      .useValue({})
+      .useValue({ usuario: { findUnique: vi.fn().mockResolvedValue({ id: 1, nome: 'Admin teste', email: 'admin@example.com', tipo: 'ADMIN', status: 'ATIVO', tokenVersion: 0 }) } })
       .overrideProvider(ConfigService)
       .useValue({
         getOrThrow: () => 'test-jwt-secret',
-        get: (key: string) =>
-          key === 'DEVICE_API_KEY' ? 'test-key' : undefined,
+        get: (key: string, fallback?: unknown) =>
+          key === 'DEVICE_API_KEY' ? 'test-key' : key === 'MERCADO_FONTES_ATIVAS' ? '' : fallback,
       })
       .overrideProvider(DevicesService)
       .useValue(devices)
@@ -32,17 +34,19 @@ describe('API contracts (e2e)', () => {
       .useValue(readings)
       .compile();
     app = module.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.init();
+    adminToken = app.get(JwtService).sign({ sub: 1, tokenVersion: 0 });
   });
   afterAll(async () => {
-    await app.close();
+    await app?.close();
   });
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it('lista dispositivos na rota registrada', async () => {
-    await request(app.getHttpServer()).get('/devices').expect(200).expect([]);
+    await request(app.getHttpServer()).get('/devices').set('Authorization', `Bearer ${adminToken}`).expect(200).expect([]);
   });
   it.each([
     ['/devices?talhaoId=abc'],
@@ -55,11 +59,12 @@ describe('API contracts (e2e)', () => {
     ['/alerts?talhaoId=-1'],
     ['/readings?dataInicio=2026-10-12&dataFim=2026-10-11'],
   ])('rejeita query inválida %s', async (path) => {
-    await request(app.getHttpServer()).get(path).expect(400);
+    await request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${adminToken}`).expect(400);
   });
   it('rejeita codigo numérico antes do serviço', async () => {
     await request(app.getHttpServer())
       .post('/devices')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ codigo: 123, modelo: 'TEST', talhaoId: 1 })
       .expect(400);
     expect(devices.create).not.toHaveBeenCalled();
@@ -67,6 +72,7 @@ describe('API contracts (e2e)', () => {
   it('rejeita status ausente antes do serviço', async () => {
     await request(app.getHttpServer())
       .patch('/devices/1/status')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({})
       .expect(400);
     expect(devices.updateStatus).not.toHaveBeenCalled();
@@ -88,9 +94,11 @@ describe('API contracts (e2e)', () => {
   it('encaminha filtros válidos com tipos corretos', async () => {
     await request(app.getHttpServer())
       .get('/readings?sensorId=1&limit=50')
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
     expect(readings.findAll).toHaveBeenCalledWith(
       expect.objectContaining({ sensorId: 1, limit: 50 }),
+      null,
     );
   });
 });

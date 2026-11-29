@@ -1,7 +1,11 @@
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { PropertyAccess, PropertyGuard, AuthorizedScope } from '../auth/guards/property.guard.js';
+import type { PropertyScope } from '../auth/authorization.service.js';
 import {
   ValidationPipe,
   Body,
   Controller,
+  UseGuards,
   Get,
   Param,
   ParseIntPipe,
@@ -18,6 +22,7 @@ import {
 import { DevicesService } from './devices.service.js';
 
 @Controller('devices')
+@UseGuards(JwtAuthGuard, PropertyGuard)
 export class DevicesController {
   constructor(private readonly devicesService: DevicesService) {}
 
@@ -25,7 +30,8 @@ export class DevicesController {
    * Cadastro de novo dispositivo/sensor.
    */
   @Post()
-  create(
+  @PropertyAccess('devices:editar', 'devices')
+  create(@AuthorizedScope() scope: PropertyScope, 
     @Body(
       new ValidationPipe({
         expectedType: CreateDeviceDto,
@@ -35,14 +41,15 @@ export class DevicesController {
     )
     dto: CreateDeviceDto,
   ) {
-    return this.devicesService.create(dto);
+    return this.devicesService.create(dto, scope);
   }
 
   /**
    * Lista todos os dispositivos com filtros opcionais por propriedade, talhão/lote e status.
    */
   @Get()
-  findAll(
+  @PropertyAccess('devices:consultar', 'devices')
+  findAll(@AuthorizedScope() scope: PropertyScope, 
     @Query('propriedadeId') propriedadeId?: string,
     @Query('talhaoId') talhaoId?: string,
     @Query('lote') lote?: string,
@@ -53,22 +60,24 @@ export class DevicesController {
       propriedadeId: optionalPositiveInt(propriedadeId, 'propriedadeId'),
       talhaoId: optionalPositiveInt(selectedTalhao, 'talhaoId'),
       status: optionalStatus(status, ['ativo', 'inativo']),
-    });
+    }, scope);
   }
 
   /**
    * Busca um dispositivo por ID.
    */
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.devicesService.findOne(id);
+  @PropertyAccess('devices:consultar', 'devices')
+  findOne(@AuthorizedScope() scope: PropertyScope, @Param('id', ParseIntPipe) id: number) {
+    return this.devicesService.findOne(id, scope);
   }
 
   /**
    * Ativa ou inativa um dispositivo.
    */
   @Patch(':id/status')
-  updateStatus(
+  @PropertyAccess('devices:editar', 'devices')
+  updateStatus(@AuthorizedScope() scope: PropertyScope, 
     @Param('id', ParseIntPipe) id: number,
     @Body(
       new ValidationPipe({
@@ -79,6 +88,6 @@ export class DevicesController {
     )
     dto: UpdateDeviceStatusDto,
   ) {
-    return this.devicesService.updateStatus(id, dto.status);
+    return this.devicesService.updateStatus(id, dto.status, scope);
   }
 }

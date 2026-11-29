@@ -1,0 +1,451 @@
+{
+    "version":  1,
+    "demonstrativo":  true,
+    "sensorIdentity":  "codigo-oficial-em-Dispositivo.codigo",
+    "fazendas":  [
+                     {
+                         "fazendaId":  1,
+                         "propriedadeId":  null,
+                         "empresaId":  null,
+                         "unidadeArea":  null
+                     },
+                     {
+                         "fazendaId":  2,
+                         "propriedadeId":  null,
+                         "empresaId":  null,
+                         "unidadeArea":  null
+                     },
+                     {
+                         "fazendaId":  3,
+                         "propriedadeId":  null,
+                         "empresaId":  null,
+                         "unidadeArea":  null
+                     }
+                 ],
+    "culturas":  [
+                     {
+                         "nome":  "Goiaba",
+                         "variedade":  "Paluma",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Manga",
+                         "variedade":  "Keitt",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Manga",
+                         "variedade":  "Kent",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Manga",
+                         "variedade":  "Palmer",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Manga",
+                         "variedade":  "Tommy Atkins",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Melão",
+                         "variedade":  "Amarelo",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Melão",
+                         "variedade":  "Gália",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Melão",
+                         "variedade":  "Pele de Sapo",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Uva",
+                         "variedade":  "Arra 15",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Uva",
+                         "variedade":  "Crimson",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Uva",
+                         "variedade":  "Thompson",
+                         "culturaId":  null
+                     },
+                     {
+                         "nome":  "Uva",
+                         "variedade":  "Vitória",
+                         "culturaId":  null
+                     }
+                 ],
+    "talhoes":  [
+                    {
+                        "codigo":  "T-01",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "T-02",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "T-03",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "T-04",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "T-05",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "T-06",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-01",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-02",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-03",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-04",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-05",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-06",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-07",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-08",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "BV-09",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "TI-01",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "TI-02",
+                        "areaHa":  null
+                    },
+                    {
+                        "codigo":  "TI-03",
+                        "areaHa":  null
+                    }
+                ],
+    "sensores":  [
+                     {
+                         "codigo":  "SN-101",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-102",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-103",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-104",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-105",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-106",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-107",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-108",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-109",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-110",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-111",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-112",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-201",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-202",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-203",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-204",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-205",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-206",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-207",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-208",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-209",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-210",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-211",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-212",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-213",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-214",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-215",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-216",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-217",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-218",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-301",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-302",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-303",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-304",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-305",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     },
+                     {
+                         "codigo":  "SN-306",
+                         "modelo":  null,
+                         "tipoSensor":  null,
+                         "unidadeMedida":  null,
+                         "statusDispositivo":  null,
+                         "statusSensor":  null
+                     }
+                 ]
+}

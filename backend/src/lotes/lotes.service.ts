@@ -1,3 +1,4 @@
+import { propertyWhere, type PropertyScope } from '../auth/authorization.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -28,18 +29,21 @@ type Tx = Prisma.TransactionClient;
 export class LotesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateLoteDto) {
+  create(dto: CreateLoteDto, scope: PropertyScope = []) {
+    const codigo = this.normalizarCodigo(dto.codigo);
     this.validarDatas(dto.data_plantio, dto.previsao_colheita);
     return this.prisma.$transaction(async (tx) => {
-      await this.validarReferencias(tx, dto.propriedade_id, dto.cultura_id);
+      const propriedade = await this.validarReferencias(tx, dto.propriedade_id, dto.cultura_id, scope);
+      this.validarArea(dto.area, propriedade.area_total);
       await this.garantirNomeDisponivel(tx, dto.propriedade_id, dto.nome);
 
       const lote = await tx.talhao.create({
         data: {
           propriedade_id: dto.propriedade_id,
           nome: dto.nome.trim(),
+          ...(codigo !== undefined ? { codigo } : {}),
           area: dto.area,
-          ...(dto.poligono !== undefined ? { poligono: dto.poligono } : {}),
+          ...(dto.poligono !== undefined ? { poligono: dto.poligono === null ? Prisma.DbNull : dto.poligono } : {}),
           status: dto.situacao,
         },
       });
@@ -63,35 +67,38 @@ export class LotesService {
         where: { id: lote.id },
         include: loteInclude,
       });
-    });
+    }).catch((error: unknown) => this.tratarConflitoCodigo(error));
   }
 
-  findAll(dto: ListLotesDto) {
+  findAll(dto: ListLotesDto, scope: PropertyScope = []) {
+    const codigo = this.normalizarCodigo(dto.codigo);
     return this.prisma.talhao.findMany({
-      where: dto.propriedade_id
-        ? { propriedade_id: dto.propriedade_id }
-        : undefined,
+      where: { AND: [propertyWhere(scope, 'lotes'), dto.propriedade_id ? { propriedade_id: dto.propriedade_id } : {}, codigo !== undefined ? { codigo } : {}] },
       include: loteInclude,
       orderBy: [{ nome: 'asc' }, { id: 'asc' }],
     });
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, scope: PropertyScope = []) {
     const lote = await this.prisma.talhao.findUnique({
-      where: { id },
+      where: { id, AND: [propertyWhere(scope, 'lotes')] },
       include: loteInclude,
     });
     if (!lote) throw new NotFoundException('Lote não encontrado');
     return lote;
   }
 
-  update(id: number, dto: UpdateLoteDto) {
+  update(id: number, dto: UpdateLoteDto, scope: PropertyScope = []) {
+    const codigo = this.normalizarCodigo(dto.codigo);
     return this.prisma.$transaction(async (tx) => {
       const lote = await tx.talhao.findUnique({
-        where: { id },
+        where: { id, AND: [propertyWhere(scope, 'lotes')] },
         include: loteInclude,
       });
       if (!lote) throw new NotFoundException('Lote não encontrado');
+      if (codigo !== undefined && lote.codigo != null && codigo !== lote.codigo) {
+        throw new ConflictException('Código de integração já atribuído não pode ser alterado');
+      }
       const plantio =
         lote.culturas.find((item) => item.status.toLowerCase() === 'ativo') ??
         lote.culturas[0];
@@ -112,7 +119,9 @@ export class LotesService {
 
       const propriedadeId = dto.propriedade_id ?? lote.propriedade_id;
       const nome = dto.nome?.trim() ?? lote.nome;
-      await this.validarPropriedade(tx, propriedadeId);
+      const propriedade = await this.validarReferencias(tx, propriedadeId, plantio.cultura_id, scope);
+      // Do not rewrite or block unrelated edits of legacy oversized records.
+      if (dto.area !== undefined || dto.propriedade_id !== undefined) this.validarArea(dto.area ?? lote.area, propriedade.area_total);
       await this.garantirNomeDisponivel(tx, propriedadeId, nome, id);
       this.validarDatas(
         plantio.data_plantio.toISOString(),
@@ -120,14 +129,16 @@ export class LotesService {
       );
 
       await tx.talhao.update({
-        where: { id },
+        // Compare the previous identifier atomically: concurrent first assignments cannot overwrite one another.
+        where: { id, AND: [propertyWhere(scope, 'lotes'), ...(codigo !== undefined ? [{ codigo: lote.codigo ?? null }] : [])] },
         data: {
+          ...(codigo !== undefined ? { codigo } : {}),
           ...(dto.nome !== undefined ? { nome } : {}),
           ...(dto.propriedade_id !== undefined
             ? { propriedade_id: propriedadeId }
             : {}),
           ...(dto.area !== undefined ? { area: dto.area } : {}),
-          ...(dto.poligono !== undefined ? { poligono: dto.poligono } : {}),
+          ...(dto.poligono !== undefined ? { poligono: dto.poligono === null ? Prisma.DbNull : dto.poligono } : {}),
           ...(dto.situacao !== undefined ? { status: dto.situacao } : {}),
         },
       });
@@ -155,27 +166,61 @@ export class LotesService {
             },
           });
       }
-      return tx.talhao.findUnique({ where: { id }, include: loteInclude });
-    });
+      return tx.talhao.findUnique({ where: { id, AND: [propertyWhere(scope, 'lotes')] }, include: loteInclude });
+    }).catch((error: unknown) => this.tratarConflitoCodigo(error, codigo !== undefined));
+  }
+
+  private normalizarCodigo(value: string | undefined): string | undefined {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string' || !value.trim()) throw new BadRequestException('codigo deve ser texto não vazio');
+    return value.trim().toUpperCase();
+  }
+
+  private tratarConflitoCodigo(error: unknown, atribuicao = false): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      // P2002 includes PostgreSQL unique violations surfaced by Prisma, including concurrent inserts.
+      if (error.code === 'P2002') throw new ConflictException('Código de integração já utilizado');
+      if (atribuicao && error.code === 'P2025') throw new ConflictException('Talhão alterado concorrentemente; consulte o registro novamente');
+    }
+    throw error;
+  }
+
+  async remove(id: number, scope: PropertyScope = []) {
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw new BadRequestException('Identificador deve ser inteiro positivo válido');
+    // UPDATE locks the talhao row, coordinating with the ingest policy's FOR SHARE.
+    // No child is removed, inactivated or recreated; history remains intact.
+    const lote = await this.prisma.talhao.findUnique({ where: { id, AND: [propertyWhere(scope, 'lotes')] }, include: loteInclude });
+    if (!lote) throw new NotFoundException('Lote não encontrado');
+    try {
+      return await this.prisma.talhao.update({
+        where: { id, AND: [propertyWhere(scope, 'lotes')] },
+        data: { status: 'inativo' }, include: loteInclude,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') throw new NotFoundException('Lote não encontrado');
+      throw error;
+    }
   }
 
   private async validarReferencias(
     tx: Tx,
     propriedadeId: number,
     culturaId: number,
+    scope: PropertyScope,
   ) {
     const [propriedade, cultura] = await Promise.all([
-      tx.propriedade.findUnique({ where: { id: propriedadeId } }),
+      tx.propriedade.findUnique({ where: { id: propriedadeId, ...(scope === null ? {} : { AND: [{ id: { in: scope } }] }) } }),
       tx.cultura.findUnique({ where: { id: culturaId }, select: { id: true } }),
     ]);
     if (!propriedade) throw new NotFoundException('Propriedade não encontrada');
     if (!cultura) throw new NotFoundException('Cultura não encontrada');
+    return propriedade;
   }
 
-  private async validarPropriedade(tx: Tx, id: number) {
-    const propriedade = await tx.propriedade.findUnique({ where: { id } });
-    if (!propriedade) throw new NotFoundException('Propriedade não encontrada');
-    return propriedade;
+  private validarArea(area: number, total: number) {
+    if (!Number.isFinite(area) || area <= 0) throw new BadRequestException('area deve ser positiva e finita');
+    if (!Number.isFinite(total) || total <= 0) throw new ConflictException('Área total da propriedade precisa ser revisada');
+    if (area > total) throw new BadRequestException('area não pode exceder area_total da propriedade na mesma unidade');
   }
 
   private async garantirNomeDisponivel(

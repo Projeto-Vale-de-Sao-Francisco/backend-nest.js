@@ -6,6 +6,7 @@ import { CreateUsuarioDto } from './dto/create-usuario.dto.js';
 import { ListUsuariosDto } from './dto/list-usuarios.dto.js';
 import { UpdateUsuarioDto } from './dto/update-usuario.dto.js';
 import * as bcrypt from 'bcrypt';
+import { lockOwnershipUsers, protectUserOwnership } from '../propriedades/equipe/owner-protection.js';
 
 const SALT_ROUNDS = 12;
 const userSelect = {
@@ -50,9 +51,13 @@ export class UsuariosService {
 
   async update(adminId: number, id: number, dto: UpdateUsuarioDto) {
     return this.prisma.$transaction(async (tx) => {
+      await lockOwnershipUsers(tx, [id]);
       const atual = await tx.usuario.findUnique({ where: { id } });
       if (!atual) throw new NotFoundException('Usuário não encontrado');
       await this.assertCanRemoveAdminRole(tx, adminId, atual, dto.tipo);
+      if (atual.status === 'ATIVO' && atual.tipo !== 'COMUM' && dto.tipo === 'COMUM') {
+        await protectUserOwnership(tx, id);
+      }
 
       const senha = dto.senha ? await bcrypt.hash(dto.senha, SALT_ROUNDS) : undefined;
       const usuario = await tx.usuario.update({
@@ -64,16 +69,18 @@ export class UsuariosService {
           ...(dto.telefone !== undefined ? { telefone: dto.telefone } : {}),
           ...(dto.vinculo !== undefined ? { vinculo: dto.vinculo.trim() } : {}),
           ...(dto.tipo !== undefined ? { tipo: dto.tipo } : {}),
-          ...(senha ? { senha, tokenVersion: { increment: 1 } } : {}),
+          ...(senha ? { senha } : {}),
+          ...(senha || (dto.tipo !== undefined && dto.tipo !== atual.tipo) ? { tokenVersion: { increment: 1 } } : {}),
         },
         select: userSelect,
       });
       return usuario;
-    }).catch((error) => this.handlePrismaError(error));
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }).catch((error) => this.handlePrismaError(error));
   }
 
   async updateStatus(adminId: number, id: number, status: 'ATIVO' | 'INATIVO') {
     return this.prisma.$transaction(async (tx) => {
+      await lockOwnershipUsers(tx, [id]);
       const atual = await tx.usuario.findUnique({ where: { id } });
       if (!atual) throw new NotFoundException('Usuário não encontrado');
       if (adminId === id && status === 'INATIVO') {
@@ -82,15 +89,18 @@ export class UsuariosService {
       if (atual.tipo === 'ADMIN' && atual.status === 'ATIVO' && status === 'INATIVO') {
         await this.assertOtherActiveAdmin(tx, id);
       }
+      if (atual.status === 'ATIVO' && atual.tipo !== 'COMUM' && status === 'INATIVO') {
+        await protectUserOwnership(tx, id);
+      }
       return tx.usuario.update({
         where: { id },
         data: { status, ...(status === 'INATIVO' ? { tokenVersion: { increment: 1 } } : {}) },
         select: userSelect,
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }
 
-  private async create(dto: CreateUsuarioDto, tipo: 'ADMIN' | 'COMUM', status: 'ATIVO' | 'INATIVO') {
+  private async create(dto: CreateUsuarioDto, tipo: 'ADMIN' | 'PROPRIETARIO' | 'PRODUTOR' | 'AGRONOMO' | 'COMUM', status: 'ATIVO' | 'INATIVO') {
     const senha = await bcrypt.hash(dto.senha, SALT_ROUNDS);
     try {
       return await this.prisma.usuario.create({
@@ -102,8 +112,8 @@ export class UsuariosService {
     }
   }
 
-  private async assertCanRemoveAdminRole(tx: Prisma.TransactionClient, adminId: number, atual: { id: number; tipo: string; status: string }, novoTipo?: 'ADMIN' | 'COMUM') {
-    if (novoTipo !== 'COMUM' || atual.tipo !== 'ADMIN') return;
+  private async assertCanRemoveAdminRole(tx: Prisma.TransactionClient, adminId: number, atual: { id: number; tipo: string; status: string }, novoTipo?: 'ADMIN' | 'PROPRIETARIO' | 'PRODUTOR' | 'AGRONOMO' | 'COMUM') {
+    if (novoTipo === undefined || novoTipo === 'ADMIN' || atual.tipo !== 'ADMIN') return;
     if (adminId === atual.id) throw new ForbiddenException('Um administrador não pode rebaixar a si mesmo');
     if (atual.status === 'ATIVO') await this.assertOtherActiveAdmin(tx, atual.id);
   }

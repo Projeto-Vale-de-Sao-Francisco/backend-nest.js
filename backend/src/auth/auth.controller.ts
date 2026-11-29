@@ -1,3 +1,4 @@
+import { AuthorizationService } from './authorization.service.js';
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import type { AuthenticatedUser } from './auth.service.js';
@@ -7,7 +8,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly authService: AuthService, private readonly authorization: AuthorizationService) {}
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
@@ -18,7 +19,7 @@ export class AuthController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() usuario: AuthenticatedUser) {
-    return usuario;
+    return this.authorization.profile(usuario);
   }
 
   @Post('logout')

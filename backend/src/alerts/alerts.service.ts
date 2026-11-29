@@ -1,5 +1,11 @@
+import { propertyWhere, type PropertyScope } from '../auth/authorization.service.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+const alertInclude = {
+  medicao: { include: { sensor: { include: { dispositivo: { include: { talhao: true } } } } } },
+} satisfies Prisma.AlertaInclude;
 
 @Injectable()
 export class AlertsService {
@@ -196,8 +202,8 @@ export class AlertsService {
     status?: string;
     visualizado?: boolean;
     talhaoId?: number;
-  }) {
-    const where: any = {};
+  }, scope: PropertyScope = []) {
+    const where: any = { AND: [propertyWhere(scope, 'alerts')] };
 
     if (filters?.status) {
       where.status = filters.status;
@@ -243,40 +249,42 @@ export class AlertsService {
   /**
    * Requisito 9.3: Alertas ativos para exibição em destaque no Dashboard.
    */
-  async findActive() {
-    return this.findAll({ status: 'ativo' });
+  async findActive(scope: PropertyScope = []) {
+    return this.findAll({ status: 'ativo' }, scope);
   }
 
   /**
    * Requisito 9.4: Marcar alerta como visualizado.
    */
-  async markAsViewed(id: number) {
-    const alerta = await this.prisma.alerta.findUnique({ where: { id } });
+  async markAsViewed(id: number, scope: PropertyScope = []) {
+    const alerta = await this.prisma.alerta.findUnique({ where: { id, AND: [propertyWhere(scope, 'alerts')] } });
     if (!alerta) {
       throw new NotFoundException(`Alerta com id ${id} não encontrado.`);
     }
 
     return this.prisma.alerta.update({
-      where: { id },
+      where: { id, AND: [propertyWhere(scope, 'alerts')] },
       data: { visualizado: true },
+      include: alertInclude,
     });
   }
 
   /**
    * Requisito 9.4: Marcar alerta como resolvido.
    */
-  async resolve(id: number) {
-    const alerta = await this.prisma.alerta.findUnique({ where: { id } });
+  async resolve(id: number, scope: PropertyScope = []) {
+    const alerta = await this.prisma.alerta.findUnique({ where: { id, AND: [propertyWhere(scope, 'alerts')] } });
     if (!alerta) {
       throw new NotFoundException(`Alerta com id ${id} não encontrado.`);
     }
 
     return this.prisma.alerta.update({
-      where: { id },
+      where: { id, AND: [propertyWhere(scope, 'alerts')] },
       data: {
         status: 'resolvido',
         visualizado: true,
       },
+      include: alertInclude,
     });
   }
 }

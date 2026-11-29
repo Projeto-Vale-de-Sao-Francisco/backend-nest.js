@@ -4,7 +4,9 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PATH_METADATA, GUARDS_METADATA } from '@nestjs/common/constants';
+import { PATH_METADATA, GUARDS_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
+import { AppModule } from '../app.module.js';
+import { LogisticaModule } from './logistica.module.js';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -68,7 +70,10 @@ beforeEach(() => {
   service = new LogisticaService(db as unknown as PrismaService);
 });
 
-describe('Logística', () => {
+describe('Logística — implementação histórica não publicada pela aplicação', () => {
+  it('AppModule não registra o módulo retirado do escopo', () => {
+    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AppModule)).not.toContain(LogisticaModule);
+  });
   it('cria transacionalmente após conferir empresa da colheita', async () => {
     expect(await service.create(dto)).toMatchObject({ id: 1 });
     expect(db.$transaction).toHaveBeenCalledTimes(1);
@@ -130,13 +135,13 @@ describe('Logística', () => {
     expect(db.operacao_Logistica.findMany.mock.calls[0][0]).toMatchObject({
       skip: 10,
       take: 10,
-      where: {
+      where: { AND: [expect.objectContaining({
         empresa_id: 1,
         colheita_id: 2,
         status: 'planejada',
         destino: { contains: 'rec', mode: 'insensitive' },
-        data_prevista: { lte: new Date('2026-11-01T23:59:59.999Z') },
-      },
+        data_prevista: expect.objectContaining({ lte: new Date('2026-11-01T23:59:59.999Z') }),
+      }), { colheita: { talhao_cultura: { talhao: { propriedade_id: { in: [] } } } } }] },
     });
   });
   it('resumo respeita filtros e não depende de paginação', async () => {
@@ -154,9 +159,7 @@ describe('Logística', () => {
       custo_estimado_total: 1000,
       tempo_medio_horas: 8,
     });
-    expect(db.operacao_Logistica.aggregate.mock.calls[0][0].where).toEqual({
-      empresa_id: 1,
-    });
+    expect(db.operacao_Logistica.aggregate.mock.calls[0][0].where).toEqual({ AND: [{ empresa_id: 1 }, { colheita: { talhao_cultura: { talhao: { propriedade_id: { in: [] } } } } }] });
   });
   it('resumo vazio e intervalo invertido', async () => {
     expect(await service.resumo({})).toMatchObject({
@@ -218,8 +221,6 @@ describe('Contratos e guards E7', () => {
       JwtAuthGuard,
     );
     for (const [controller, metodo] of [
-      [LogisticaController, 'create'],
-      [LogisticaController, 'update'],
       [MercadoController, 'update'],
     ] as const)
       expect(
@@ -228,6 +229,9 @@ describe('Contratos e guards E7', () => {
           Object.getOwnPropertyDescriptor(controller.prototype, metodo)!.value,
         ),
       ).toEqual(['ADMIN']);
+    for (const method of ['create', 'update']) {
+      expect(Reflect.getMetadata('propertyAccess', Object.getOwnPropertyDescriptor(LogisticaController.prototype, method)!.value)).toEqual({ operation: 'logistica:editar', resource: 'logistica' });
+    }
     for (const controller of [LogisticaController, MercadoController]) {
       expect(
         Reflect.getMetadata(

@@ -4,7 +4,7 @@ import { CreateUsuarioDto } from './create-usuario.dto.js';
 
 export class CreateAdminUsuarioDto extends CreateUsuarioDto {
   @IsEnum(TipoUsuario, { message: 'Tipo de usuário inválido' })
-  declare tipo: TipoUsuario;
+  tipo!: TipoUsuario;
 
   @IsEnum(StatusUsuario, { message: 'Status de usuário inválido' })
   status!: StatusUsuario;

@@ -11,7 +11,10 @@ import { MercadoModule } from './mercado/mercado.module.js';
 import { CulturasModule } from './culturas/culturas.module.js';
 import { LotesModule } from './lotes/lotes.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
-import { LogisticaModule } from './logistica/logistica.module.js';
+import { EmpresasModule } from './empresas/empresas.module.js';
+import { PropriedadesModule } from './propriedades/propriedades.module.js';
+import { PredicoesModule } from './predicoes/predicoes.module.js';
+import { IaModule } from './ia/ia.module.js';
 
 @Module({
   imports: [
@@ -29,7 +32,10 @@ import { LogisticaModule } from './logistica/logistica.module.js';
     CulturasModule,
     LotesModule,
     DashboardModule,
-    LogisticaModule,
+    EmpresasModule,
+    PropriedadesModule,
+    PredicoesModule,
+    IaModule,
   ],
 })
 export class AppModule {}

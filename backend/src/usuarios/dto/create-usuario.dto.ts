@@ -1,13 +1,10 @@
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
-  IsEnum,
-  IsOptional,
   IsString,
   Matches,
   MinLength,
 } from 'class-validator';
-import { TipoUsuario } from '../../generated/prisma/client.js';
 import { IsCpf } from '../../common/validators/is-cpf.validator.js';
 
 const apenasDigitos = ({ value }: { value: unknown }) =>
@@ -40,10 +37,6 @@ export class CreateUsuarioDto {
     message: 'Senha deve conter ao menos uma letra e um número',
   })
   senha!: string;
-
-  @IsOptional()
-  @IsEnum(TipoUsuario, { message: 'Tipo de usuário inválido' })
-  tipo?: TipoUsuario;
 
   @IsString({ message: 'Vínculo deve ser um texto' })
   @MinLength(1, { message: 'Vínculo é obrigatório' })

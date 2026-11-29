@@ -9,6 +9,9 @@ datasource db {
 
 enum TipoUsuario {
   ADMIN
+  PROPRIETARIO
+  PRODUTOR
+  AGRONOMO
   COMUM
 }
 
@@ -139,6 +142,7 @@ model Propriedade {
 
 model Talhao {
   id             Int    @id @default(autoincrement())
+  codigo         String? @unique
   propriedade_id Int
   nome           String
   area           Float

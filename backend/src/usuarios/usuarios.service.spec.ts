@@ -11,6 +11,7 @@ describe('UsuariosService - regras administrativas', () => {
 
   beforeEach(() => {
     prismaMock = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       usuario: { findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn(), update: vi.fn(), create: vi.fn() },
       $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(prismaMock)),
     };
@@ -44,7 +45,7 @@ describe('UsuariosService - regras administrativas', () => {
 
   it('mantém cadastro público como COMUM e ATIVO', async () => {
     prismaMock.usuario.create.mockResolvedValue({ id: 3 });
-    await service.createPublic({ nome: 'Comum', cpf: '52998224725', email: 'comum@example.com', telefone: '87999999999', senha: 'Senha123', vinculo: 'Campo', tipo: 'ADMIN' });
+    await service.createPublic({ nome: 'Comum', cpf: '52998224725', email: 'comum@example.com', telefone: '87999999999', senha: 'Senha123', vinculo: 'Campo' });
     expect(prismaMock.usuario.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ tipo: 'COMUM', status: 'ATIVO' }) }));
   });
 });

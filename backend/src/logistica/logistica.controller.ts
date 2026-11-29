@@ -1,3 +1,5 @@
+import { PropertyGuard, AuthorizedScope } from '../auth/guards/property.guard.js';
+import type { PropertyScope } from '../auth/authorization.service.js';
 import {
   Body,
   Controller,
@@ -8,10 +10,9 @@ import {
   Post,
   Query,
   UseGuards,
+  SetMetadata,
 } from '@nestjs/common';
-import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { CreateLogisticaDto } from './dto/create-logistica.dto.js';
 import { UpdateLogisticaDto } from './dto/update-logistica.dto.js';
 import {
@@ -20,40 +21,45 @@ import {
 } from './dto/list-logistica.dto.js';
 import { LogisticaService } from './logistica.service.js';
 
+// Historical metadata only: these operations are absent from the active allowlist.
+// AppModule does not register this controller.
+const LegacyAccess = (operation: string) => SetMetadata('propertyAccess', { operation, resource: 'logistica' });
+
 @Controller('logistica')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PropertyGuard)
 export class LogisticaController {
   constructor(private readonly logistica: LogisticaService) {}
 
   @Post()
-  @UseGuards(RolesGuard)
-  @Roles('ADMIN')
-  create(@Body() dto: CreateLogisticaDto) {
-    return this.logistica.create(dto);
+  @LegacyAccess('logistica:editar')
+  create(@AuthorizedScope() scope: PropertyScope, @Body() dto: CreateLogisticaDto) {
+    return this.logistica.create(dto, scope);
   }
 
   @Get()
-  findAll(@Query() dto: ListLogisticaDto) {
-    return this.logistica.findAll(dto);
+  @LegacyAccess('logistica:consultar')
+  findAll(@AuthorizedScope() scope: PropertyScope, @Query() dto: ListLogisticaDto) {
+    return this.logistica.findAll(dto, scope);
   }
 
   @Get('resumo')
-  resumo(@Query() dto: ResumoLogisticaDto) {
-    return this.logistica.resumo(dto);
+  @LegacyAccess('logistica:consultar')
+  resumo(@AuthorizedScope() scope: PropertyScope, @Query() dto: ResumoLogisticaDto) {
+    return this.logistica.resumo(dto, scope);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.logistica.findOne(id);
+  @LegacyAccess('logistica:consultar')
+  findOne(@AuthorizedScope() scope: PropertyScope, @Param('id', ParseIntPipe) id: number) {
+    return this.logistica.findOne(id, scope);
   }
 
   @Patch(':id')
-  @UseGuards(RolesGuard)
-  @Roles('ADMIN')
-  update(
+  @LegacyAccess('logistica:editar')
+  update(@AuthorizedScope() scope: PropertyScope, 
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateLogisticaDto,
   ) {
-    return this.logistica.update(id, dto);
+    return this.logistica.update(id, dto, scope);
   }
 }

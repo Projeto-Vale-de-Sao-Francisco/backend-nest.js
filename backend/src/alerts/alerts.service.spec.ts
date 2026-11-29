@@ -132,4 +132,39 @@ describe('AlertsService', () => {
       expect(result.visualizado).toBe(true);
     });
   });
+  it('visualizar mantém status e inclui contexto da medição/sensor/dispositivo/talhão', async () => {
+    prismaMock.alerta.findUnique.mockResolvedValue({ id: 1, status: 'ativo' });
+    prismaMock.alerta.update.mockResolvedValue({ id: 1, nivel: 'CRITICO', status: 'ativo', visualizado: true });
+    const result = await service.markAsViewed(1, [10]);
+    expect(result.status).toBe('ativo');
+    expect(prismaMock.alerta.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 1, AND: [{ medicao: { sensor: { dispositivo: { talhao: { propriedade_id: { in: [10] } } } } } }] },
+      data: { visualizado: true },
+      include: { medicao: { include: { sensor: { include: { dispositivo: { include: { talhao: true } } } } } } },
+    }));
+  });
+  it('listagem vazia retorna [], com filtros sempre intersectados com autorização', async () => {
+    prismaMock.alerta.findMany.mockResolvedValue([]);
+    await expect(service.findAll({ talhaoId: 20, visualizado: false }, [10])).resolves.toEqual([]);
+    expect(prismaMock.alerta.findMany.mock.calls[0][0].where).toMatchObject({
+      AND: [{ medicao: { sensor: { dispositivo: { talhao: { propriedade_id: { in: [10] } } } } } }],
+      visualizado: false, medicao: { sensor: { dispositivo: { talhao_id: 20 } } },
+    });
+  });
+  it('sem limites cadastrados não inventa alertas para temperatura/umidade nem solo/pH', async () => {
+    prismaMock.medicao.findUnique.mockResolvedValue({ id: 1, temperatura: 60, umidade: 1, umidade_solo: 0, data_hora: new Date() });
+    prismaMock.sensor.findUnique.mockResolvedValue({ dispositivo: { talhao: { nome: 'Lote', culturas: [{ cultura: { nome: 'Uva', temperatura_min: null, temperatura_max: null, umidade_min: null, umidade_max: null } }] } } });
+    await expect(service.checkAndCreateAlerts(1, 1)).resolves.toEqual([]);
+    expect(prismaMock.alerta.create).not.toHaveBeenCalled();
+  });
+  it('resolução não altera nivel/data e mantém contexto incluído', async () => {
+    prismaMock.alerta.findUnique.mockResolvedValue({ id: 1 });
+    prismaMock.alerta.update.mockResolvedValue({ id: 1, status: 'resolvido', visualizado: true });
+    await service.resolve(1, [10]);
+    expect(prismaMock.alerta.update.mock.calls[0][0]).toMatchObject({
+      data: { status: 'resolvido', visualizado: true }, include: expect.objectContaining({ medicao: expect.any(Object) }),
+    });
+    expect(prismaMock.alerta.update.mock.calls[0][0].data).not.toHaveProperty('nivel');
+    expect(prismaMock.alerta.update.mock.calls[0][0].data).not.toHaveProperty('data_hora');
+  });
 });

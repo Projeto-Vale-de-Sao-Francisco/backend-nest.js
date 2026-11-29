@@ -255,4 +255,4 @@ A API não sobe sem `JWT_SECRET`. O admin inicial é criado com `npx prisma db s
 
 ## Observação
 
-As rotas dos outros módulos (`devices`, `readings`, `alerts`, `simulator`, `thingspeak`) continuam abertas, sem guard de autenticação.
+Correção sobre ThingSpeak e simulador: todas as rotas `/thingspeak/*` exigem JWT de ADMIN. O simulador usa `DEVICE_API_KEY` explícita para `POST /readings`, sem credencial padrão. As descrições dos demais módulos nesta seção são históricas.

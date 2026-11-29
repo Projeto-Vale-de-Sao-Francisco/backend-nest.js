@@ -1,3 +1,6 @@
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { PropertyAccess, PropertyGuard, AuthorizedScope } from '../auth/guards/property.guard.js';
+import type { PropertyScope } from '../auth/authorization.service.js';
 import {
   BadRequestException,
   ValidationPipe,
@@ -16,6 +19,8 @@ import {
 import { ReadingsService } from './readings.service.js';
 import { CreateReadingDto } from './dto/create-reading.dto.js';
 import { ApiKeyGuard } from './guards/api-key.guard.js';
+import { HistoricoReadingsDto } from './dto/historico-readings.dto.js';
+import { ReadingsReadGuard } from './guards/readings-read.guard.js';
 
 @Controller('readings')
 export class ReadingsController {
@@ -44,15 +49,33 @@ export class ReadingsController {
    * Requisito 6.5: Consultar sensores com a última leitura registrada.
    */
   @Get('latest')
-  findLatest() {
-    return this.readingsService.findLatestReadings();
+  @UseGuards(JwtAuthGuard, PropertyGuard)
+  @PropertyAccess('readings:consultar', 'readings')
+  findLatest(
+    @AuthorizedScope() scope: PropertyScope,
+    @Query('talhaoId') talhaoId?: string,
+    @Query('propriedadeId') propriedadeId?: string,
+  ) {
+    return this.readingsService.findLatestReadings(scope, {
+      talhaoId: optionalPositiveInt(talhaoId, 'talhaoId'),
+      propriedadeId: optionalPositiveInt(propriedadeId, 'propriedadeId'),
+    });
+  }
+
+  @Get('historico')
+  @UseGuards(JwtAuthGuard, PropertyGuard)
+  @PropertyAccess('readings:consultar', 'readings')
+  historico(@AuthorizedScope() scope: PropertyScope, @Query() dto: HistoricoReadingsDto) {
+    return this.readingsService.historico(dto, scope);
   }
 
   /**
    * Requisito 6.3: Endpoint para consulta e histórico de leituras.
    */
   @Get()
-  findAll(
+  @UseGuards(ReadingsReadGuard)
+  @PropertyAccess('readings:consultar', 'readings')
+  findAll(@AuthorizedScope() scope: PropertyScope, 
     @Query('sensorId') sensorId?: string,
     @Query('talhaoId') talhaoId?: string,
     @Query('codigoDispositivo') codigoDispositivo?: string,
@@ -74,6 +97,6 @@ export class ReadingsController {
       dataInicio: inicio,
       dataFim: fim,
       limit: optionalPositiveInt(limit, 'limit'),
-    });
+    }, scope);
   }
 }

@@ -10,6 +10,7 @@ import {
   IsString,
   Min,
   ValidateBy,
+  ValidateIf,
 } from 'class-validator';
 
 const aparar = ({ value }: { value: unknown }) =>
@@ -18,6 +19,12 @@ const situacao = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 export class CreateLoteDto {
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  codigo?: string;
+
   @Transform(aparar)
   @IsString({ message: 'nome deve ser texto' })
   @IsNotEmpty({ message: 'nome é obrigatório' })
@@ -33,7 +40,7 @@ export class CreateLoteDto {
   @Min(1, { message: 'cultura_id deve ser positivo' })
   cultura_id!: number;
 
-  @Type(() => Number)
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' && value.trim() !== '' ? Number(value) : value)
   @IsNumber({}, { message: 'area deve ser número' })
   @IsPositive({ message: 'area deve ser positiva' })
   area!: number;
@@ -45,6 +52,7 @@ export class CreateLoteDto {
       validate: (value: unknown) =>
         Array.isArray(value) &&
         value.length >= 3 &&
+        new Set(value.map((point) => JSON.stringify(point))).size >= 3 &&
         value.every(
           (ponto) =>
             Array.isArray(ponto) &&
@@ -62,7 +70,7 @@ export class CreateLoteDto {
         'poligono deve conter ao menos três pares válidos de latitude e longitude',
     },
   })
-  poligono?: number[][];
+  poligono?: number[][] | null;
 
   @IsDateString(
     { strict: true },
@@ -70,7 +78,7 @@ export class CreateLoteDto {
   )
   data_plantio!: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsDateString(
     { strict: true },
     { message: 'previsao_colheita deve ser uma data ISO válida' },

@@ -18,13 +18,13 @@ interface ReadingPayload {
 }
 
 const API_URL = process.env.API_URL || 'http://localhost:3000';
-const API_KEY = process.env.DEVICE_API_KEY || 'iot-simulator-secret-2026';
+const API_KEY = process.env.DEVICE_API_KEY;
 
 // Configurações do ThingSpeak
-const THINGSPEAK_CHANNEL_ID = process.env.THINGSPEAK_CHANNEL_ID || '3502672';
+const THINGSPEAK_CHANNEL_ID = process.env.THINGSPEAK_CHANNEL_ID;
 const THINGSPEAK_WRITE_API_KEY =
   process.env.THINGSPEAK_WRITE_API_KEY;
-const THINGSPEAK_DEVICE = process.env.THINGSPEAK_DEVICE || 'ESP32-TALHAO-01';
+const THINGSPEAK_DEVICE = process.env.THINGSPEAK_DEVICE;
 
 // O plano gratuito do ThingSpeak exige no mínimo 15s entre atualizações
 const INTERVAL_SECONDS = Number(process.env.SIMULATOR_INTERVAL_SECONDS || 15);
@@ -200,6 +200,13 @@ async function cicloSimulacao() {
 }
 
 async function main() {
+  if (!ONLY_THINGSPEAK && !API_KEY?.trim()) throw new Error('Configure DEVICE_API_KEY');
+  const thingspeakAtivo = ONLY_THINGSPEAK || Boolean(THINGSPEAK_WRITE_API_KEY || THINGSPEAK_CHANNEL_ID || THINGSPEAK_DEVICE);
+  if (thingspeakAtivo) {
+    if (!THINGSPEAK_WRITE_API_KEY?.trim()) throw new Error('Configure THINGSPEAK_WRITE_API_KEY');
+    if (!THINGSPEAK_CHANNEL_ID || !/^[1-9]\d*$/.test(THINGSPEAK_CHANNEL_ID) || !Number.isSafeInteger(Number(THINGSPEAK_CHANNEL_ID))) throw new Error('Configure THINGSPEAK_CHANNEL_ID com identificador válido');
+    if (!THINGSPEAK_DEVICE || !DISPOSITIVOS_SIMULADOS.some((item) => item.codigo === THINGSPEAK_DEVICE)) throw new Error('Configure THINGSPEAK_DEVICE com um código da lista de dispositivos simulados');
+  }
   const isOnce = process.argv.includes('--once');
 
   console.log('====================================================');

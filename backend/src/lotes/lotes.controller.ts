@@ -1,6 +1,9 @@
+import { PropertyAccess, PropertyGuard, AuthorizedScope } from '../auth/guards/property.guard.js';
+import type { PropertyScope } from '../auth/authorization.service.js';
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -9,40 +12,44 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { CreateLoteDto } from './dto/create-lote.dto.js';
 import { ListLotesDto } from './dto/list-lotes.dto.js';
 import { UpdateLoteDto } from './dto/update-lote.dto.js';
 import { LotesService } from './lotes.service.js';
 
 @Controller('lotes')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PropertyGuard)
 export class LotesController {
   constructor(private readonly lotes: LotesService) {}
 
   @Post()
-  @UseGuards(RolesGuard)
-  @Roles('ADMIN')
-  create(@Body() dto: CreateLoteDto) {
-    return this.lotes.create(dto);
+  @PropertyAccess('lotes:editar', 'lotes')
+  create(@AuthorizedScope() scope: PropertyScope, @Body() dto: CreateLoteDto) {
+    return this.lotes.create(dto, scope);
   }
 
   @Get()
-  findAll(@Query() dto: ListLotesDto) {
-    return this.lotes.findAll(dto);
+  @PropertyAccess('lotes:consultar', 'lotes')
+  findAll(@AuthorizedScope() scope: PropertyScope, @Query() dto: ListLotesDto) {
+    return this.lotes.findAll(dto, scope);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.lotes.findOne(id);
+  @PropertyAccess('lotes:consultar', 'lotes')
+  findOne(@AuthorizedScope() scope: PropertyScope, @Param('id', ParseIntPipe) id: number) {
+    return this.lotes.findOne(id, scope);
   }
 
   @Patch(':id')
-  @UseGuards(RolesGuard)
-  @Roles('ADMIN')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateLoteDto) {
-    return this.lotes.update(id, dto);
+  @PropertyAccess('lotes:editar', 'lotes')
+  update(@AuthorizedScope() scope: PropertyScope, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateLoteDto) {
+    return this.lotes.update(id, dto, scope);
+  }
+
+  @Delete(':id')
+  @PropertyAccess('lotes:editar', 'lotes')
+  remove(@AuthorizedScope() scope: PropertyScope, @Param('id', ParseIntPipe) id: number) {
+    return this.lotes.remove(id, scope);
   }
 }

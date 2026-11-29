@@ -8,13 +8,13 @@ export interface AuthenticatedUser {
   id: number;
   nome: string;
   email: string;
-  tipo: 'ADMIN' | 'COMUM';
+  tipo: 'ADMIN' | 'PROPRIETARIO' | 'PRODUTOR' | 'AGRONOMO' | 'COMUM';
 }
 
 export interface JwtPayload {
   sub: number;
   email: string;
-  tipo: 'ADMIN' | 'COMUM';
+  tipo: 'ADMIN' | 'PROPRIETARIO' | 'PRODUTOR' | 'AGRONOMO' | 'COMUM';
   tokenVersion: number;
 }
 
@@ -74,7 +74,7 @@ export class AuthService {
     id: number;
     nome: string;
     email: string;
-    tipo: 'ADMIN' | 'COMUM';
+    tipo: 'ADMIN' | 'PROPRIETARIO' | 'PRODUTOR' | 'AGRONOMO' | 'COMUM';
   }): AuthenticatedUser {
     return {
       id: usuario.id,

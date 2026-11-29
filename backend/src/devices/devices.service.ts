@@ -1,3 +1,4 @@
+import { propertyWhere, type PropertyScope } from '../auth/authorization.service.js';
 import {
   BadRequestException,
   Injectable,
@@ -5,6 +6,15 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateDeviceDto } from './dto/create-device.dto.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+const deviceInclude = {
+  talhao: { include: { propriedade: true } },
+  sensores: {
+    include: { medicoes: { select: { data_hora: true }, orderBy: [{ data_hora: 'desc' as const }, { id: 'desc' as const }], take: 1 } },
+  },
+} satisfies Prisma.DispositivoInclude;
+type DeviceDetail = Prisma.DispositivoGetPayload<{ include: typeof deviceInclude }>;
 
 @Injectable()
 export class DevicesService {
@@ -14,11 +24,11 @@ export class DevicesService {
    * Cria um novo dispositivo e seu sensor associado.
    * Centraliza regras de negócio para evitar dados inconsistentes.
    */
-  async create(dto: CreateDeviceDto) {
+  async create(dto: CreateDeviceDto, scope: PropertyScope = []) {
     this.validateDevicePayload(dto);
 
     const talhao = await this.prisma.talhao.findUnique({
-      where: { id: dto.talhaoId },
+      where: { id: dto.talhaoId, AND: [propertyWhere(scope, 'lotes')] },
       include: { propriedade: true },
     });
 
@@ -56,7 +66,7 @@ export class DevicesService {
     const tipoSensor = dto.tipoSensor?.trim() || 'temperatura_umidade';
     const unidadeMedida = dto.unidadeMedida?.trim() || '°C, %';
 
-    return this.prisma.dispositivo.create({
+    const device = await this.prisma.dispositivo.create({
       data: {
         codigo: dto.codigo.trim(),
         modelo: dto.modelo.trim(),
@@ -71,15 +81,9 @@ export class DevicesService {
           },
         },
       },
-      include: {
-        talhao: {
-          include: {
-            propriedade: true,
-          },
-        },
-        sensores: true,
-      },
+      include: deviceInclude,
     });
+    return this.withCommunication(device);
   }
 
   /**
@@ -89,8 +93,8 @@ export class DevicesService {
     propriedadeId?: number;
     talhaoId?: number;
     status?: string;
-  }) {
-    const where: any = {};
+  }, scope: PropertyScope = []) {
+    const where: any = { AND: [propertyWhere(scope, 'devices')] };
 
     if (filters?.status) {
       where.status = this.normalizeStatus(filters.status);
@@ -106,52 +110,39 @@ export class DevicesService {
       };
     }
 
-    return this.prisma.dispositivo.findMany({
+    const devices = await this.prisma.dispositivo.findMany({
       where,
-      include: {
-        talhao: {
-          include: {
-            propriedade: true,
-          },
-        },
-        sensores: true,
-      },
+      include: deviceInclude,
       orderBy: {
         codigo: 'asc',
       },
     });
+    return devices.map((device) => this.withCommunication(device));
   }
 
   /**
    * Busca um dispositivo pelo id.
    */
-  async findOne(id: number) {
+  async findOne(id: number, scope: PropertyScope = []) {
     const device = await this.prisma.dispositivo.findUnique({
-      where: { id },
-      include: {
-        talhao: {
-          include: {
-            propriedade: true,
-          },
-        },
-        sensores: true,
-      },
+      where: { id, AND: [propertyWhere(scope, 'devices')] },
+      include: deviceInclude,
     });
 
     if (!device) {
       throw new NotFoundException(`Dispositivo com id ${id} não encontrado.`);
     }
 
-    return device;
+    return this.withCommunication(device);
   }
 
   /**
    * Atualiza o status do dispositivo e reflete nos seus sensores vinculados.
    */
-  async updateStatus(id: number, status: 'ativo' | 'inativo') {
+  async updateStatus(id: number, status: 'ativo' | 'inativo', scope: PropertyScope = []) {
     const normalizedStatus = this.normalizeStatus(status);
     return this.prisma.$transaction(async (tx) => {
-      const device = await tx.dispositivo.findUnique({ where: { id } });
+      const device = await tx.dispositivo.findUnique({ where: { id, AND: [propertyWhere(scope, 'devices')] } });
       if (!device) {
         throw new NotFoundException(`Dispositivo com id ${id} não encontrado.`);
       }
@@ -159,15 +150,24 @@ export class DevicesService {
         where: { dispositivo_id: id },
         data: { status: normalizedStatus },
       });
-      return tx.dispositivo.update({
-        where: { id },
+      const updated = await tx.dispositivo.update({
+        where: { id, AND: [propertyWhere(scope, 'devices')] },
         data: { status: normalizedStatus },
-        include: {
-          talhao: { include: { propriedade: true } },
-          sensores: true,
-        },
+        include: deviceInclude,
       });
+      return this.withCommunication(updated);
     });
+  }
+
+  private withCommunication(device: DeviceDetail) {
+    let latest: Date | null = null;
+    const sensores = (device.sensores ?? []).map(({ medicoes, ...sensor }) => {
+      const timestamp = medicoes?.[0]?.data_hora;
+      if (timestamp && (!latest || timestamp.getTime() > latest.getTime())) latest = timestamp;
+      return sensor;
+    });
+    // No installation/current-time fallback: this is exclusively persisted measurement time.
+    return { ...device, sensores, ultima_comunicacao: latest };
   }
 
   /**

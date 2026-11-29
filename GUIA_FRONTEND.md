@@ -162,10 +162,17 @@ O backend atualmente não habilita CORS em `backend/src/main.ts`. Para chamar de
 
 | Método | Rota | Retorno / efeito |
 | --- | --- | --- |
-| GET | `/thingspeak/dados` | Objeto do ThingSpeak com `channel` e `feeds` (último registro); field1 = temperatura, field2 = umidade. |
+| GET | `/thingspeak/dados` | Objeto do ThingSpeak com `channel` e `feeds` (último registro); field1 = temperatura, field2 = umidade do ar, field3 = umidade do solo, field4 = luminosidade, field5 = precipitação. |
 | GET | `/thingspeak/dispositivos` | Dispositivos sem relações; prefira /devices para as telas. |
-| GET | `/thingspeak/enviar?temperatura=28.5&umidade=65` | Envia dados ao ThingSpeak; retorna channelId, respostaThingSpeak, temperatura e umidade. |
-| GET | `/thingspeak/salvar` | Grava a última leitura no sensor de ID 1; retorna mensagem e medicao. |
+| GET | `/thingspeak/enviar?temperatura=28.5&umidade=65` | Envia dados ao ThingSpeak; aceita também umidadeSolo, luminosidade e precipitacao opcionais. Retorna channelId, respostaThingSpeak e os campos enviados. |
+| GET | `/thingspeak/salvar` | Importa os cinco campos no sensor configurado em THINGSPEAK_SENSOR_ID; retorna mensagem, medicao, importada e alertasGerados. |
 
-As rotas `enviar` e `salvar` alteram dados apesar de usarem GET; evite chamadas automáticas, prefetch ou polling nelas. `salvar` exige o sensor 1 existente e não passa pela geração de alertas de POST /readings.
+As rotas `enviar` e `salvar` alteram dados apesar de usarem GET; evite chamadas automáticas, prefetch ou polling nelas. `salvar` exige o sensor ativo configurado em `THINGSPEAK_SENSOR_ID` e gera alertas para medições novas, sem duplicar importações.
 
+
+Todas as rotas `/thingspeak/*` exigem JWT de ADMIN. `/enviar` e `/salvar` têm efeito de escrita. Nunca expor as chaves ThingSpeak no frontend.
+
+Exemplo completo: `GET /thingspeak/enviar?temperatura=28.5&umidade=65&umidadeSolo=45&luminosidade=1200&precipitacao=0`.
+Temperatura: -50 a 65 °C; umidades: 0 a 100%; luminosidade >= 0 lux; precipitação >= 0 mm. Valores devem ser números finitos; campos vazios ou inválidos retornam 400. Opcionais omitidos não são enviados nem preenchidos. Chamadas só com temperatura/umidade continuam válidas.
+
+Backend: configurar `THINGSPEAK_CHANNEL_ID` e `THINGSPEAK_WRITE_API_KEY` para envio; canal e `THINGSPEAK_READ_API_KEY` para leitura; também `THINGSPEAK_SENSOR_ID` para importação. Se `THINGSPEAK_DEVICE` estiver definido, a importação confere a associação do sensor. Ver `backend/.env.example` para o simulador, sem canal ou credenciais padrão.
