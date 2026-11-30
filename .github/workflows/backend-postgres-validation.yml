@@ -1,0 +1,203 @@
+name: Backend PostgreSQL validation
+
+on:
+  push:
+    branches:
+      - validation/postgres-real
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      NODE_OPTIONS: --max-old-space-size=4096
+
+    services:
+      postgres:
+        image: postgres:18
+        # Credentials belong only to this disposable service, never to Aiven.
+        env:
+          POSTGRES_USER: sivale_ci
+          POSTGRES_PASSWORD: sivale-ci-only-ephemeral
+          POSTGRES_DB: sivale_validation
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U sivale_ci -d sivale_validation"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Validate disposable database configuration
+        env:
+          SERVICE_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          set -Eeuo pipefail
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { appendFileSync, existsSync } from 'node:fs';
+
+          // Reject inherited connection settings and dotenv files before any CLI runs.
+          assert(!process.env.DATABASE_URL, 'Unexpected inherited DATABASE_URL');
+          assert(!process.env.IMPORT_DATABASE_URL, 'Unexpected import connection');
+          assert(!process.env.DOTENV_CONFIG_PATH, 'Unexpected dotenv configuration');
+          for (const file of ['../.env', '.env', 'prisma/.env']) {
+            assert(!existsSync(file), 'Environment files are forbidden in this job');
+          }
+          const port = process.env.SERVICE_PORT;
+          assert(/^[1-9]\d*$/.test(port ?? ''), 'Missing service port');
+          assert(Number(port) <= 65535, 'Invalid service port');
+          const url = new URL(`postgresql://sivale_ci:sivale-ci-only-ephemeral@127.0.0.1:${port}/sivale_validation`);
+          assert.equal(url.protocol, 'postgresql:');
+          assert.equal(url.hostname, '127.0.0.1');
+          assert.equal(url.port, port);
+          assert.equal(url.pathname, '/sivale_validation');
+          assert.equal(url.username, 'sivale_ci');
+          assert.equal(url.password, 'sivale-ci-only-ephemeral');
+          assert(!url.search && !url.hash, 'Unexpected connection options');
+          appendFileSync(process.env.GITHUB_ENV, `DATABASE_URL=${url.href}\nSIVALE_TEST_PORT=${port}\n`);
+          console.log('Disposable localhost database configuration validated; URL omitted.');
+          NODE
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify PostgreSQL service identity
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import pg from 'pg';
+
+          const url = new URL(process.env.DATABASE_URL);
+          assert.equal(url.hostname, '127.0.0.1');
+          assert.equal(url.port, process.env.SIVALE_TEST_PORT);
+          assert.equal(url.pathname, '/sivale_validation');
+          const client = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 10000, query_timeout: 10000 });
+          try {
+            await client.connect();
+            const { rows: [identity] } = await client.query(`
+              SELECT current_database() AS database, current_user AS username,
+                     current_setting('server_version_num')::int AS version
+            `);
+            assert.equal(identity.database, 'sivale_validation');
+            assert.equal(identity.username, 'sivale_ci');
+            assert(identity.version >= 180000 && identity.version < 190000, 'PostgreSQL 18 required');
+            console.log('PostgreSQL 18 disposable service identity confirmed.');
+          } catch {
+            console.error('Disposable PostgreSQL service validation failed; connection details omitted.');
+            process.exitCode = 1;
+          } finally {
+            await client.end();
+          }
+          NODE
+
+      - name: Generate Prisma Client
+        run: npx --no-install prisma generate
+
+      - name: Apply migrations to disposable database
+        run: npx --no-install prisma migrate deploy
+
+      - name: Check migration status
+        run: npx --no-install prisma migrate status
+
+      - name: Verify migrations and resulting schema
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { readFileSync, readdirSync } from 'node:fs';
+          import pg from 'pg';
+
+          const expected = [
+            '20261011224616_init',
+            '20261012150000_add_reading_pressure',
+            '20261013111500_add_talhao_poligono',
+            '20261127120000_add_official_user_roles',
+            '20261128010000_add_talhao_codigo',
+          ];
+          const local = readdirSync('prisma/migrations', { withFileTypes: true })
+            .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+          assert.deepEqual(local, expected, 'Expected exactly five local migrations');
+          const url = new URL(process.env.DATABASE_URL);
+          assert.equal(url.hostname, '127.0.0.1');
+          assert.equal(url.port, process.env.SIVALE_TEST_PORT);
+          assert.equal(url.pathname, '/sivale_validation');
+          const client = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 10000, query_timeout: 10000 });
+          try {
+            await client.connect();
+            await client.query('BEGIN READ ONLY');
+            const { rows: migrations } = await client.query(`
+              SELECT migration_name, checksum, finished_at, rolled_back_at, applied_steps_count
+              FROM public._prisma_migrations ORDER BY migration_name
+            `);
+            assert.deepEqual(migrations.map((row) => row.migration_name), expected);
+            for (const row of migrations) {
+              assert(row.finished_at && !row.rolled_back_at && row.applied_steps_count === 1, 'Incomplete migration');
+              const checksum = createHash('sha256')
+                .update(readFileSync(`prisma/migrations/${row.migration_name}/migration.sql`)).digest('hex');
+              assert.equal(row.checksum, checksum, 'Migration checksum mismatch');
+            }
+            const { rows: roles } = await client.query(`
+              SELECT e.enumlabel FROM pg_enum e
+              JOIN pg_type t ON t.oid = e.enumtypid
+              JOIN pg_namespace n ON n.oid = t.typnamespace
+              WHERE n.nspname = 'public' AND t.typname = 'TipoUsuario'
+              ORDER BY e.enumlabel
+            `);
+            assert.deepEqual(roles.map((row) => row.enumlabel), ['ADMIN', 'AGRONOMO', 'COMUM', 'PRODUTOR', 'PROPRIETARIO']);
+            const { rows: columns } = await client.query(`
+              SELECT data_type, is_nullable FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'Talhao' AND column_name = 'codigo'
+            `);
+            assert.deepEqual(columns, [{ data_type: 'text', is_nullable: 'YES' }]);
+            const { rows: indexes } = await client.query(`
+              SELECT i.indisunique, i.indisvalid, i.indisready,
+                     i.indnkeyatts, i.indnatts, a.attname,
+                     i.indpred IS NULL AS unconditional
+              FROM pg_index i
+              JOIN pg_class idx ON idx.oid = i.indexrelid
+              JOIN pg_class tbl ON tbl.oid = i.indrelid
+              JOIN pg_namespace n ON n.oid = tbl.relnamespace
+              JOIN pg_attribute a ON a.attrelid = tbl.oid AND a.attnum = i.indkey[0]
+              WHERE n.nspname = 'public' AND tbl.relname = 'Talhao'
+                AND idx.relname = 'Talhao_codigo_key'
+            `);
+            assert.equal(indexes.length, 1, 'Missing expected unique index');
+            const index = indexes[0];
+            assert(index.indisunique && index.indisvalid && index.indisready && index.unconditional);
+            assert.equal(index.indnkeyatts, 1);
+            assert.equal(index.indnatts, 1);
+            assert.equal(index.attname, 'codigo');
+            await client.query('ROLLBACK');
+            console.log('Five migrations, user roles, nullable Talhao.codigo and unique index verified.');
+          } catch {
+            console.error('Migration/schema verification failed; connection details omitted.');
+            process.exitCode = 1;
+          } finally {
+            await client.end();
+          }
+          NODE
+
+      - name: Build backend
+        run: npm run build
