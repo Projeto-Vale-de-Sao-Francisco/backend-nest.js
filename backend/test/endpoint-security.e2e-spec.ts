@@ -301,6 +301,25 @@ describe('Segurança HTTP dos endpoints existentes (Prisma isolado)', () => {
     expect(history.body.data).toEqual([]);
     expect(history.body.meta.total).toBe(0);
   });
+  it('solo isolado persiste nulls, não gera alertas e permanece no GET legado', async () => {
+    rows.sensor[0].tipo = 'umidade_solo';
+    const result = await request(app.getHttpServer()).post('/readings').set('x-api-key', 'isolated-device-key')
+      .send({ sensorId: 1, umidadeSolo: 0 }).expect(201);
+    expect(result.body.medicao).toMatchObject({ temperatura: null, umidade: null, umidade_solo: 0, luminosidade: null, precipitacao: null, pressao: null });
+    expect(result.body.alertasGerados).toEqual([]);
+    expect(db.alerta.create).not.toHaveBeenCalled();
+    const history = await http('get', '/readings?sensorId=1', 1).expect(200);
+    expect(Array.isArray(history.body)).toBe(true);
+    expect(history.body.find((row: Row) => row.id === result.body.medicao.id)).toMatchObject({ temperatura: null, umidade: null, umidade_solo: 0 });
+  });
+  it.each([{}, { sensorId: 1 }, { sensorId: 1, temperatura: null }, { sensorId: 1, umidadeSolo: '' }, { sensorId: 1, umidadeSolo: '0' }, { sensorId: 1, umidadeSolo: false }])('IoT nega corpo parcial inválido %j', async (body) => {
+    await request(app.getHttpServer()).post('/readings').set('x-api-key', 'isolated-device-key').send(body).expect(400);
+    noWrites();
+  });
+  it('solo isolado mantém autenticação IoT obrigatória', async () => {
+    await request(app.getHttpServer()).post('/readings').send({ sensorId: 1, umidadeSolo: 42.5 }).expect(401);
+    noWrites();
+  });
   it.each(['x-api-key', 'x-device-token'])('IoT aceita %s válida sem JWT', async (header) => {
     const res = await request(app.getHttpServer()).post('/readings').set(header, 'isolated-device-key')
       .send({ sensorId: 1, temperatura: 25, umidade: 50 }).expect(201);

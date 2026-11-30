@@ -36,18 +36,20 @@ export class CreateReadingDto {
   /**
    * Temperatura em graus Celsius (°C).
    */
+  @IsOptional()
   @IsNumber({}, { message: 'temperatura deve ser um número' })
   @Min(-50)
   @Max(65)
-  temperatura: number;
+  temperatura?: number | null;
 
   /**
    * Umidade relativa do ar em percentual (%).
    */
+  @IsOptional()
   @IsNumber({}, { message: 'umidade deve ser um número' })
   @Min(0)
   @Max(100)
-  umidade: number;
+  umidade?: number | null;
 
   /**
    * Umidade do solo em percentual (%) - Requisito 6.7.

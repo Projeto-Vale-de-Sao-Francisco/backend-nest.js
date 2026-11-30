@@ -378,6 +378,14 @@ A chave é compartilhada e não está vinculada a um sensor/propriedade. Quem a 
 
 Não colocar a chave em variáveis públicas da Vercel, bundle JavaScript, armazenamento do navegador ou chamadas das telas. As telas devem consultar as leituras com JWT. As rotas ThingSpeak são exclusivas de ADMIN no código local, incluindo `GET /thingspeak/enviar` e `GET /thingspeak/salvar`, que têm efeitos de escrita apesar de usarem GET.
 
+### Telemetria parcial em POST /readings
+
+Cada um dos seis campos é opcional, mas o corpo deve conter ao menos um valor numérico finito: `temperatura`, `umidade`, `umidadeSolo`, `luminosidade`, `precipitacao` ou `pressao`. Valores omitidos ou `null` representam ausência e não satisfazem essa exigência. Zero é preservado quando válido. Strings numéricas, strings vazias, booleanos, arrays, objetos e valores não finitos são rejeitados com 400, sem coerção.
+
+Faixas preservadas: temperatura de -50 a 65 °C; umidades do ar e solo de 0 a 100%; luminosidade, precipitação e pressão maiores ou iguais a zero, em lux, mm e hPa. Exemplo de sonda: `{ "codigoDispositivo": "SN-102", "umidadeSolo": 42.5 }`. Identificação por `sensorId` ou `codigoDispositivo`, autenticação IoT e exigência de sensor, dispositivo e talhão ativos permanecem.
+
+A resposta de sucesso continua com `sucesso`, `mensagem`, `medicao` e `alertasGerados`. Campos sem valor são persistidos e retornados como `null`; `umidadeSolo` de entrada corresponde a `umidade_solo` na medição. Payloads anteriores com temperatura e umidade continuam válidos. Uma leitura exclusivamente de solo não gera alertas climáticos; não foram criados alertas de solo ou novos limites. ThingSpeak e simulador mantêm seus fluxos climáticos atuais.
+
 ## 12. Substituição dos mocks de autenticação no frontend
 
 1. Configurar a URL base por ambiente. A URL informada do Render é `https://chico-talhao-backend.onrender.com`; não assumir que o contrato novo já esteja publicado.
@@ -1593,6 +1601,8 @@ Exemplo de formato com período sem medições, mas inventário existente; não 
 ```
 
 Quando existe `atual`, mantém `medicao_id`, `sensor_id`, `temperatura`, `umidade`, `data_hora`, `talhao` e `comparacao`. Acrescenta `umidade_solo`, `luminosidade`, `precipitacao`, `pressao` e `sensor: {id, tipo, unidade_medida}`. `talhao` recebe também seu `codigo` opcional, preservando ID, nome, propriedade e dispositivo.
+
+A medição mais recente pode conter somente parte da telemetria, inclusive apenas solo. `atual` e `ultimaLeitura` não completam canais com leituras antigas de outro registro; temperatura/umidade podem ser `null` mesmo havendo valores anteriores. Cards mostram ausência e gráficos mantêm lacunas. A comparação usa somente canais climáticos com valor e ao menos um limite cadastrado. Sem nenhum canal comparável, retorna `comparacao.disponivel: false` e `status: "indisponivel"`; os canais ausentes mantêm `sem_leitura`, sem indicar condições adequadas. Se apenas um canal puder ser comparado, o resultado se refere somente a ele, não a toda a telemetria do equipamento.
 
 ### GET /dashboard/historico — gráficos com dados reais
 

@@ -44,8 +44,8 @@ export class ReadingsService {
         data: {
           sensor_id: sensor.id,
           data_hora: dataHora,
-          temperatura: dto.temperatura,
-          umidade: dto.umidade,
+          temperatura: dto.temperatura ?? null,
+          umidade: dto.umidade ?? null,
           umidade_solo: dto.umidadeSolo ?? null,
           luminosidade: dto.luminosidade ?? null,
           precipitacao: dto.precipitacao ?? null,
@@ -313,54 +313,26 @@ export class ReadingsService {
    * Requisito 6.2: Validação de plausibilidade física dos dados recebidos.
    */
   private validatePlausibility(dto: CreateReadingDto) {
-    if (dto.temperatura === undefined || dto.temperatura === null) {
-      throw new BadRequestException('O campo "temperatura" é obrigatório.');
-    }
-
-    if (dto.umidade === undefined || dto.umidade === null) {
-      throw new BadRequestException('O campo "umidade" é obrigatório.');
-    }
-
-    const temp = Number(dto.temperatura);
-    const umid = Number(dto.umidade);
-
-    if (Number.isNaN(temp) || temp < -50 || temp > 65) {
-      throw new BadRequestException(
-        `Temperatura implausível (${dto.temperatura}°C). Valores válidos: -50°C a 65°C.`,
-      );
-    }
-
-    if (Number.isNaN(umid) || umid < 0 || umid > 100) {
-      throw new BadRequestException(
-        `Umidade implausível (${dto.umidade}%). Valores válidos: 0% a 100%.`,
-      );
-    }
-
-    if (dto.umidadeSolo !== undefined && dto.umidadeSolo !== null) {
-      const umidSolo = Number(dto.umidadeSolo);
-      if (Number.isNaN(umidSolo) || umidSolo < 0 || umidSolo > 100) {
-        throw new BadRequestException(
-          `Umidade do solo implausível (${dto.umidadeSolo}%). Valores válidos: 0% a 100%.`,
-        );
+    const fields = [
+      ['temperatura', -50, 65],
+      ['umidade', 0, 100],
+      ['umidadeSolo', 0, 100],
+      ['luminosidade', 0, Infinity],
+      ['precipitacao', 0, Infinity],
+      ['pressao', 0, Infinity],
+    ] as const;
+    let supplied = false;
+    for (const [field, min, max] of fields) {
+      const value = dto[field];
+      // Optional nulls represent missing telemetry; never coerce external input.
+      if (value === undefined || value === null) continue;
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+        throw new BadRequestException(`${field} deve ser um número finito ${max === Infinity ? `maior ou igual a ${min}` : `entre ${min} e ${max}`}.`);
       }
+      supplied = true;
     }
-
-    if (dto.luminosidade !== undefined && dto.luminosidade !== null) {
-      const lum = Number(dto.luminosidade);
-      if (Number.isNaN(lum) || lum < 0) {
-        throw new BadRequestException(
-          `Luminosidade implausível (${dto.luminosidade} lux). Deve ser >= 0.`,
-        );
-      }
-    }
-
-    if (dto.precipitacao !== undefined && dto.precipitacao !== null) {
-      const prec = Number(dto.precipitacao);
-      if (Number.isNaN(prec) || prec < 0) {
-        throw new BadRequestException(
-          `Precipitação implausível (${dto.precipitacao} mm). Deve ser >= 0.`,
-        );
-      }
+    if (!supplied) {
+      throw new BadRequestException('Informe ao menos um campo de telemetria com valor numérico finito.');
     }
   }
 }

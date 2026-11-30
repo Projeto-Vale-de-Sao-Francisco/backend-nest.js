@@ -281,9 +281,9 @@ export class DashboardService {
       cultura.umidade_min,
       cultura.umidade_max,
     );
-    const disponivel =
-      temperatura.status !== 'sem_parametros' ||
-      umidade.status !== 'sem_parametros';
+    const disponivel = [temperatura, umidade].some((item) =>
+      ['dentro', 'abaixo', 'acima'].includes(item.status),
+    );
     return {
       disponivel,
       status: !disponivel
@@ -296,7 +296,9 @@ export class DashboardService {
           : 'dentro_da_faixa',
       motivo: disponivel
         ? null
-        : 'A cultura ativa não possui parâmetros climáticos cadastrados',
+        : leitura.temperatura === null && leitura.umidade === null
+          ? 'A medição não possui leitura de temperatura ou umidade do ar'
+          : 'Não há leitura climática com parâmetros cadastrados para comparação',
       cultura: { id: cultura.id, nome: cultura.nome },
       temperatura,
       umidade,

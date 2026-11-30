@@ -65,6 +65,14 @@ describe('Autenticação técnica exclusiva de GET /readings', () => {
     expect(db.usuario_Propriedade.findMany).not.toHaveBeenCalled();
     expect(db.medicao.findMany.mock.calls[0][0].where.AND).toEqual([{}]);
   });
+  it('pipeline preserva telemetria parcial e nulls no mesmo contrato de array', async () => {
+    const partial = { ...measurements[0], temperatura: null, umidade: null, umidade_solo: 0 };
+    db.medicao.findMany.mockResolvedValueOnce([partial]);
+    const response = await request(app.getHttpServer()).get('/readings').set('x-pipeline-key', pipelineKey).expect(200);
+    expect(response.body).toEqual(JSON.parse(JSON.stringify([partial])));
+    expect(response.body[0]).toMatchObject({ temperatura: null, umidade: null, umidade_solo: 0 });
+    expect(response.body).not.toHaveProperty('data');
+  });
   it('pipeline preserva filtros e contrato legado sem envelope', async () => {
     const res = await request(app.getHttpServer()).get('/readings?talhaoId=1&sensorId=1&limit=1')
       .set('x-pipeline-key', pipelineKey).expect(200);

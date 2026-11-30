@@ -30,6 +30,8 @@ A chave não autentica `POST /readings`, `GET /readings/latest`, `GET /readings/
 
 A resposta continua sendo o array JSON existente de medições, com os campos persistidos, relações `sensor.dispositivo.talhao` e `alertas`. Nenhum campo foi adicionado ou removido por esta alteração. Sem registros, retorna `[]`; valores nulos permanecem nulos. Os identificadores continuam numéricos, sem correspondência automática com códigos de talhões ou fazendas do Databricks.
 
+A ingestão aceita telemetria parcial, inclusive uma medição contendo somente `umidade_solo`. O pipeline deve preservar `temperatura`, `umidade` e demais canais ausentes como `null`, sem converter para zero, exigir o par climático em todas as linhas ou preencher com valores de outras medições. O formato, nomes dos campos, autenticação, filtros e ordenação de GET /readings permanecem os mesmos. A compatibilidade do consumidor Python real não foi validada nesta etapa.
+
 | Filtro opcional | Regra existente |
 | --- | --- |
 | `sensorId`, `talhaoId` | Inteiros positivos |

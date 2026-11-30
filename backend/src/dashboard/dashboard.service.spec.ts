@@ -207,6 +207,33 @@ describe('DashboardService', () => {
     const select = db.medicao.findMany.mock.calls[0][0].select;
     for (const field of ['temperatura', 'umidade', 'umidade_solo', 'luminosidade', 'precipitacao', 'pressao', 'data_hora']) expect(select[field]).toBe(true);
   });
+  it('solo isolado não indica condições climáticas adequadas no resumo ou histórico', async () => {
+    const partial = { ...leitura, temperatura: null, umidade: null, umidade_solo: 0 };
+    db.medicao.findFirst.mockResolvedValue(partial);
+    db.medicao.findMany.mockResolvedValue([partial]);
+    db.medicao.aggregate.mockResolvedValue({ _avg: { temperatura: null, umidade: null, umidade_solo: 0 } });
+    const summary = await service.resumo({});
+    const history = await service.historico({ page: 1, limit: 100 });
+    for (const comparison of [summary.atual!.comparacao, history.data[0].comparacao]) {
+      expect(comparison).toMatchObject({ disponivel: false, status: 'indisponivel', temperatura: { valor: null, status: 'sem_leitura' }, umidade: { valor: null, status: 'sem_leitura' } });
+    }
+    expect(summary.medias).toEqual({ temperatura: null, umidade: null, umidade_solo: 0 });
+    expect(summary.atual).toMatchObject({ medicao_id: leitura.id, temperatura: null, umidade: null, umidade_solo: 0 });
+  });
+  it.each([[25, 'dentro_da_faixa'], [40, 'fora_da_faixa'], [0, 'fora_da_faixa']])('compara somente temperatura disponível %s', async (temperatura, status) => {
+    db.medicao.findFirst.mockResolvedValue({ ...leitura, temperatura, umidade: null });
+    const result = await service.resumo({});
+    expect(result.atual!.comparacao).toMatchObject({ disponivel: true, status, umidade: { status: 'sem_leitura' } });
+  });
+  it('sem canal com valor e parâmetro simultaneamente a comparação fica indisponível', async () => {
+    const partial: any = structuredClone(leitura);
+    partial.temperatura = null;
+    partial.sensor.dispositivo.talhao.culturas[0].cultura.umidade_min = null;
+    partial.sensor.dispositivo.talhao.culturas[0].cultura.umidade_max = null;
+    db.medicao.findFirst.mockResolvedValue(partial);
+    const result = await service.resumo({});
+    expect(result.atual!.comparacao).toMatchObject({ disponivel: false, status: 'indisponivel', temperatura: { status: 'sem_leitura' }, umidade: { status: 'sem_parametros' } });
+  });
   it('soma alertas pela distribuição persistida sem inventar níveis', async () => {
     db.alerta.groupBy.mockResolvedValue([{ nivel: 'CRITICO', _count: { _all: 2 } }, { nivel: 'LEGADO', _count: { _all: 1 } }]);
     const result = await service.resumo({ data_inicio: '2026-11-01', data_fim: '2026-11-02', sensor_id: 5 }, [1]);
