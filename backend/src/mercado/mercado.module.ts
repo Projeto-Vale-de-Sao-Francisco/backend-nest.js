@@ -11,6 +11,8 @@ import {
 import { PtaxService } from './fontes/ptax.service.js';
 import { MercadoController } from './mercado.controller.js';
 import { MercadoService } from './mercado.service.js';
+import { MercadoAnalyticsController } from './mercado-analytics.controller.js';
+import { MercadoAnalyticsService } from './mercado-analytics.service.js';
 
 // Apenas classes locais versionadas *.fonte são carregadas; ids de usuários/env nunca viram caminhos.
 const pasta = new URL('./fontes/', import.meta.url);
@@ -28,8 +30,10 @@ const classes: Type<FonteMercado>[] = await Promise.all(
 );
 @Module({
   imports: [AuthModule],
-  controllers: [MercadoController],
+  // Static analytics routes must precede MercadoController's GET :id.
+  controllers: [MercadoAnalyticsController, MercadoController],
   providers: [
+    MercadoAnalyticsService,
     MercadoService,
     HttpSeguroService,
     ...classes,

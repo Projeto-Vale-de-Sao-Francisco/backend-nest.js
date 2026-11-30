@@ -1867,7 +1867,7 @@ Essa estrutura é exemplo de teste. A integração busca o boletim de fechamento
 
 ### Limitações e validação
 
-Nenhuma previsão futura de preço foi implementada. Seu contrato depende da FastAPI independente em desenvolvimento e não é presumido por estes endpoints. A série desta etapa não utiliza as tabelas de mercado analytics descritas no documento da plataforma de dados. Nenhum frete, custo logístico, ROI ou demanda futura participa dos cálculos.
+Os endpoints operacionais desta seção não calculam previsão futura de preço nem utilizam as tabelas de mercado analytics. A leitura das previsões publicadas pelo Databricks está descrita na seção 25 e não depende de FastAPI. Nenhum frete, custo logístico, ROI ou demanda futura participa dos cálculos operacionais.
 
 O schema não foi alterado. Não há linhagem persistida suficiente para comprovar mesma metodologia entre um preço manual e um importado, nem taxas históricas PTAX associadas a cada registro. A regra mensal identifica comparabilidade estrutural por chave/data, sem certificar a procedência ou a qualidade econômica de registros editados manualmente. Preços manuais atuais exigem valor positivo; referência zero legada, se existente, é preservada e impede divisão por zero.
 
@@ -1971,6 +1971,173 @@ Se a FastAPI estiver publicamente acessível sem proteção adicional, chamadas 
 
 CORS continua sendo o do NestJS para as origens do frontend. Comunicação de servidor para servidor com FastAPI não depende de CORS; CORS também não substitui autenticação do serviço.
 
-Modelo, arquivo joblib, dependências Python e limites de classificação não foram alterados nem executados nos testes. Não há persistência/auditoria de previsões ou validação agronômica real nesta etapa. A integração de preços de mercado da outra FastAPI permanece fora do escopo, sem endpoint ou contrato presumido.
+Modelo, arquivo joblib, dependências Python e limites de classificação não foram alterados nem executados nos testes. Não há persistência/auditoria de previsões ou validação agronômica real nesta etapa. Preços de mercado são consultados no PostgreSQL analytics, conforme a seção 25; não existe FastAPI para esse modelo.
 
 Testes de DTO, serviço, autorização e HTTP usam respostas FastAPI e Prisma simulados, com JWT real nos testes HTTP. Cobrem os quatro perfis, COMUM/anônimo, tokens inválidos/revogados, campos opcionais/null, limites, configuração ausente, timeout de conexão/corpo, erros de validação, indisponibilidade e respostas incompatíveis. Não acessam Aiven, FastAPI publicada ou qualquer serviço externo; não executam migrations ou seeds.
+
+## 25. Mercado — preços analíticos e modelo preditivo
+
+Implementação local de quatro consultas de leitura em `analytics` pela conexão Prisma existente. Fontes de contrato: PDF fornecido **Campo Vivo · Modelos preditivos: funcionamento e integração**, de 30/11/2026 (especialmente modelo 2, tabelas publicadas e limitações), [CONTRATO_PREDICOES.md](https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/main/docs/CONTRATO_PREDICOES.md) e [DICIONARIO_DE_DADOS.md](https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/main/docs/DICIONARIO_DE_DADOS.md), consultados em 30/11/2026. A menção antiga a Postgres do Render no contrato de origem não redefine o destino: o contexto confirmado é PostgreSQL **Aiven**. Não houve consulta ao banco nesta implementação.
+
+O modelo de mercado roda em lote no Databricks, que publica os resultados no schema `analytics`. Não existe FastAPI para esse modelo. O backend apenas consulta os resultados; não treina, recalcula previsões, transforma métricas ou chama Databricks, ComexStat ou PTAX nestas rotas.
+
+### Rotas, autorização e separação de fontes
+
+| Rota GET | Tabela de origem | Ordenação |
+| --- | --- | --- |
+| `/mercado/analytics/serie` | `analytics.mercado_serie` | cultura, praça, data |
+| `/mercado/referencias` | `analytics.mercado_referencias` | cultura, praça, data |
+| `/mercado/previsao` | `analytics.mercado_previsao` | cultura, praça, horizonte, data-alvo |
+| `/mercado/modelo` | `analytics.mercado_modelo_metadados` | horizonte, modelo |
+
+Todas exigem `Authorization: Bearer <JWT>` válido e perfil classificado `ADMIN`, `PROPRIETARIO`, `PRODUTOR` ou `AGRONOMO`. São consultas globais de mercado: não exigem vínculo com empresa/propriedade nem inferem isolamento por talhão. `COMUM` recebe 403. JWT ausente, inválido, expirado, revogado ou conta inativa recebe 401. A chave de pipeline não substitui JWT nestas rotas.
+
+`GET /mercado/serie` continua sendo a série operacional persistida da seção 23, com o mesmo contrato, ComexStat, PTAX e cache existentes. Embora a documentação de origem sugira reutilizar esse caminho para analytics, a integração usa **`/mercado/analytics/serie`** para preservar os consumidores atuais. Não reúne, soma, converte ou grava preços analíticos nos registros operacionais `Valor_Mercado`. Não muda `GET /mercado/:id` nem os demais endpoints existentes.
+
+### Filtros
+
+Todos são opcionais; campos desconhecidos, valores vazios, listas/repetições e tipos inválidos são rejeitados com 400 antes do SQL.
+
+| Parâmetro | Rotas | Semântica |
+| --- | --- | --- |
+| `cultura` | série, referências, previsão | Nome exato: `Manga`, `Uva`, `Goiaba`, `Melão`; sem conversão de IDs operacionais |
+| `praca` | série, referências, previsão | Texto exato após remover espaços externos, até 200 caracteres; praça desconhecida retorna lista vazia |
+| `destino` | série, referências, previsão | Alias de `praca`, compatível com o contrato de origem; se ambos forem enviados, devem coincidir |
+| `data_inicio`, `data_fim` | série, referências, previsão | Datas válidas `YYYY-MM-DD`, limites inclusivos; início não pode ser posterior ao fim |
+| `periodo` | somente série | `30d`, `90d`, `12m` = 30, 90, 365 dias; não são meses de calendário |
+| `horizonte_dias` | previsão, modelo | Inteiro 7, 14 ou 30; omitido retorna os horizontes publicados suportados |
+
+Praças documentadas: `Petrolina (PE)`, `CEAGESP (SP)`, `Roterdã (Países Baixos)`, `Filadélfia (EUA)` e `Londres (Reino Unido)`. Cultura e praça são textos analíticos, não chaves de cadastro do Prisma. Não filtra variedade.
+
+Na série, o período usa `data > hoje_em_Brasília - N dias`. Sem período ou datas explícitas, aplica `90d`. Se houver pelo menos uma data explícita e nenhum período, usa somente as datas informadas. Período explícito junto de datas forma uma **interseção** de condições. O cálculo usa o calendário `America/Sao_Paulo` no PostgreSQL, independentemente do timezone da sessão.
+
+Nas referências, as datas filtram `data` da referência publicada; não reconstroem snapshots históricos. Na previsão, filtram **`data_alvo`**, e não `data_base` ou a data de geração. A tabela de metadados não tem cultura, praça ou data de referência: aceita somente horizonte. `periodo` não é aceito nas outras três rotas.
+
+### Formato e unidades comuns
+
+Cada resposta 200 contém `origem`, `unidades` e `dados` (array). `origem` é metadado da integração, não uma coluna adicional presumida no banco. `dados` mantém os nomes das colunas selecionadas, sem campos logísticos. Não retorna agrupamentos ou cards da série operacional.
+
+| Campos | Unidade/serialização |
+| --- | --- |
+| `preco_brl_kg`, `preco_atual`, `preco_previsto`, `preco_p05`, `preco_p95`, `minima_90d`, `maxima_90d`, `preco_previsto_30d` | Número, R$/kg (`BRL/kg`), inclusive praças internacionais; sem conversão cambial na API |
+| `variacao_30d_pct`, `variacao_90d_pct`, `variacao_prevista_pct`, `mape`, `mape_ingenuo`, `mape_sazonal` | Número em porcentagem; `6.3` significa 6,3% |
+| `mae_brl`, `mae_brl_ingenuo` | Erro absoluto médio em R$/kg |
+| `acerto_direcao`, `cobertura_90` | Proporções de 0 a 1; `0.9` significa 90% |
+| `horizonte_dias` | Dias, 7/14/30 |
+| `n_treino`, `n_teste` | Contagens; BigInt seguro vira número, acima da precisão inteira JavaScript vira string decimal |
+| `data`, `data_base`, `data_alvo` | Datas de calendário `YYYY-MM-DD`, sem conversão para horário local no frontend |
+| `gerado_em`, `treinado_em` | Texto publicado preservado; se o driver retornar Date, serializado em ISO UTC; não presumir timezone local para texto sem offset |
+| `modelo`, `modelo_run_id`, `mlflow_run_id` | Identificadores publicados; não são links ou métricas calculadas pela API |
+
+`preco_previsto` é a mediana prevista; `preco_p05`–`preco_p95` representa o intervalo nominal de 90%. Exibir a faixa junto da previsão quando disponível. Não interpretar cobertura nominal como garantia sobre preços reais. As métricas são as publicadas pela validação temporal, descrita no dicionário como últimos 180 dias, e não avaliação calculada em tempo real.
+
+Nulos, zeros e valores negativos de variação são preservados. A API não substitui ausência por zero, não recalcula variação com preço-base zero e não preenche limites de intervalo faltantes. Decimal é serializado como número, seguindo o padrão analítico agronômico; não promete precisão monetária decimal arbitrária. Não agrega semanalmente, interpola lacunas, arredonda valores ou calcula mínimo/máximo e variação adicionais sobre a série.
+
+### Exemplos JSON
+
+Os números e identificadores abaixo são **fixtures ilustrativas de contrato**, não consultas ao Aiven nem métricas atuais do modelo. O campo `aviso` é igual nas quatro rotas.
+
+`GET /mercado/analytics/serie?cultura=Manga&praca=Petrolina%20(PE)&data_inicio=2026-11-01&data_fim=2026-11-30`
+
+```json
+{
+  "origem": {
+    "sistema": "Databricks",
+    "tabela": "analytics.mercado_serie",
+    "precos_simulados": true,
+    "aviso": "Valores ilustrativos. Preços simulados, inclusive quando ancorados na forma mensal ComexStat/PTAX; não representam cotações diárias reais por praça."
+  },
+  "unidades": { "precos": "BRL/kg", "variacoes": "%", "proporcoes": "0–1" },
+  "dados": [
+    { "cultura": "Manga", "praca": "Petrolina (PE)", "data": "2026-11-30", "preco_brl_kg": 3.95, "origem_preco": "simulado" }
+  ]
+}
+```
+
+`GET /mercado/referencias?cultura=Manga&destino=Petrolina%20(PE)`
+
+```json
+{
+  "origem": {
+    "sistema": "Databricks",
+    "tabela": "analytics.mercado_referencias",
+    "precos_simulados": true,
+    "aviso": "Valores ilustrativos. Preços simulados, inclusive quando ancorados na forma mensal ComexStat/PTAX; não representam cotações diárias reais por praça."
+  },
+  "unidades": { "precos": "BRL/kg", "variacoes": "%", "proporcoes": "0–1" },
+  "dados": [
+    {
+      "cultura": "Manga", "praca": "Petrolina (PE)", "data": "2026-11-30",
+      "preco_atual": 3.95, "variacao_30d_pct": 0, "variacao_90d_pct": null,
+      "minima_90d": 3.2, "maxima_90d": 4.1, "preco_previsto_30d": 3.75,
+      "origem_preco": "simulado"
+    }
+  ]
+}
+```
+
+`GET /mercado/previsao?cultura=Manga&praca=Roterd%C3%A3%20(Pa%C3%ADses%20Baixos)&horizonte_dias=7`
+
+```json
+{
+  "origem": {
+    "sistema": "Databricks",
+    "tabela": "analytics.mercado_previsao",
+    "precos_simulados": true,
+    "aviso": "Valores ilustrativos. Preços simulados, inclusive quando ancorados na forma mensal ComexStat/PTAX; não representam cotações diárias reais por praça."
+  },
+  "unidades": { "precos": "BRL/kg", "variacoes": "%", "proporcoes": "0–1" },
+  "dados": [
+    {
+      "cultura": "Manga", "praca": "Roterdã (Países Baixos)", "horizonte_dias": 7,
+      "data_base": "2026-11-30", "data_alvo": "2026-12-07",
+      "preco_atual": 8, "preco_previsto": 7.2, "preco_p05": 6.8, "preco_p95": 7.9,
+      "variacao_prevista_pct": -10, "modelo_run_id": "fixture-mercado",
+      "gerado_em": "2026-11-30T08:47:00Z"
+    }
+  ]
+}
+```
+
+`GET /mercado/modelo?horizonte_dias=30`
+
+```json
+{
+  "origem": {
+    "sistema": "Databricks",
+    "tabela": "analytics.mercado_modelo_metadados",
+    "precos_simulados": true,
+    "aviso": "Valores ilustrativos. Preços simulados, inclusive quando ancorados na forma mensal ComexStat/PTAX; não representam cotações diárias reais por praça."
+  },
+  "unidades": { "precos": "BRL/kg", "variacoes": "%", "proporcoes": "0–1" },
+  "dados": [
+    {
+      "modelo": "fixture-mercado", "horizonte_dias": 30,
+      "mape": 6.3, "mape_ingenuo": 7.8, "mape_sazonal": 9.4,
+      "mae_brl": 0.4, "mae_brl_ingenuo": null,
+      "acerto_direcao": 0.7, "cobertura_90": 0.9,
+      "n_treino": 1000, "n_teste": 100, "mlflow_run_id": "fixture-run",
+      "treinado_em": "2026-11-30T08:37:00Z"
+    }
+  ]
+}
+```
+
+### Origem simulada, disponibilidade e limites
+
+Na série e nas referências, `origem_preco` é lido diretamente: `simulado` ou `simulado_ancorado_comexstat`. A segunda opção significa ancoragem na forma mensal de exportações reais, não preço diário observado por praça. Se a coluna estiver nula, seu valor permanece nulo. Previsões e metadados não possuem essa coluna: a API não a inventa nem deduz ancoragem por cultura/praça; usa o aviso explícito comum `origem.precos_simulados: true` para identificar a natureza dos dados. O frontend deve manter visível **“valores ilustrativos”**.
+
+O PDF informa reprocessamento diário e publicação periódica dos resultados. A API mostra `data`, `data_base`, `data_alvo`, `gerado_em` e `treinado_em` quando existentes para permitir avaliar a referência temporal, mas não garante atualização pelo relógio nem confere a execução do pipeline. A série publicada contém aproximadamente 365 dias; datas fora da retenção não recuperam histórico adicional. Referências, previsões e metadados refletem a publicação disponível, sem armazenamento de versões nesta API.
+
+Todas as consultas usam `$queryRaw` com valores parametrizados e colunas/tabelas fixas. Não há `SELECT *`. Frete, preço líquido, líquido previsto e flags de melhor líquido não são selecionados ou expostos, mesmo existindo na tabela de referências. Não cria recomendação de destino nem usa logística.
+
+| Resposta | Condição |
+| --- | --- |
+| 200 com `dados: []` | Consulta executada com sucesso, sem linhas correspondentes; mantém metadados de origem/unidades |
+| 400 | Filtros inválidos, desconhecidos ou conflitantes |
+| 401/403 | Falha de autenticação/classificação conforme descrito acima |
+| 503 | Tabela/schema/coluna ausente, publicação incompatível, falta de grants ou falha de conexão; mensagem `Dados analíticos de mercado indisponíveis no momento` |
+
+Um 503 não retorna preços, métricas ou fallback ComexStat artificiais; não expõe SQL, credenciais ou detalhes do driver. Cada endpoint faz uma consulta independente: não há promessa de snapshot único entre as quatro respostas durante troca de publicação. Não há cache novo nem alteração do cache operacional. Não há paginação/truncamento automático: retorna as linhas correspondentes disponíveis nas tabelas publicadas.
+
+Testes específicos usam Prisma simulado e JWT real nos contratos HTTP, sem chamadas externas. Incluem parametrização, horizontes, períodos, autorização global, precedência das rotas estáticas sobre `GET /mercado/:id`, serialização de nulos/zeros/datas/BigInt/Decimal e indisponibilidade sem fallback. Validação executada: `npm run build` aprovado; `npx --no-install vitest run src/mercado src/predicoes` com **267 testes aprovados em sete arquivos**, incluindo 57 testes novos e as regressões de mercado operacional, ComexStat, PTAX e cache. Lint dos arquivos deste recorte aprovado. Testes simulados não confirmam grants, tipos físicos, publicação atual ou deploy. Não houve acesso ao Aiven nem alteração de schema/migrations, importador, ferramenta de cadastros ou workflow.
