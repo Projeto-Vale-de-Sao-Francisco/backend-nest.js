@@ -1,5 +1,5 @@
 ﻿import { ConfigService } from '@nestjs/config';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ComexstatFonte } from './comexstat.fonte.js';
 import { HttpSeguroService } from './http-seguro.service.js';
 import { MercadoFontesService } from './mercado-fontes.service.js';
@@ -262,7 +262,7 @@ describe('PTAX', () => {
 describe('Cache de fontes inclui persistência', () => {
   let fonte: FonteMercado;
   let fontes: MercadoFontesService;
-  let gravar: ReturnType<typeof vi.fn>;
+  let gravar: Mock<(registros: RegistroMercado[]) => Promise<number>>;
   beforeEach(() => {
     fonte = {
       id: 'comexstat',
@@ -271,7 +271,7 @@ describe('Cache de fontes inclui persistência', () => {
       buscar: vi.fn().mockResolvedValue([registro]),
     };
     fontes = new MercadoFontesService(config(), [fonte]);
-    gravar = vi.fn().mockResolvedValue(1);
+    gravar = vi.fn<(registros: RegistroMercado[]) => Promise<number>>().mockResolvedValue(1);
   });
   it('miss, hit, expiração, force e diagnóstico', async () => {
     expect((await fontes.buscar(fonte, cultura, false, gravar)).cache).toBe(

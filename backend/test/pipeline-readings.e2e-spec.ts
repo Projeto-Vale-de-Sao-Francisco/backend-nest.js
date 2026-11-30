@@ -3,6 +3,7 @@ import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
+import type { IncomingHttpHeaders, Server } from 'node:http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -83,10 +84,20 @@ describe('Autenticação técnica exclusiva de GET /readings', () => {
   });
   it.each(['ausente', 'invalida', 'comprimento-diferente', 'duplicada'])('chave %s retorna 401 sem ler banco', async (mode) => {
     const req = request(app.getHttpServer()).get('/readings');
+    const receivedPipelineKeys: string[] = [];
     if (mode === 'invalida') req.set('x-pipeline-key', randomBytes(32).toString('base64url'));
     if (mode === 'comprimento-diferente') req.set('x-pipeline-key', randomBytes(2).toString('hex'));
-    if (mode === 'duplicada') req.set('x-pipeline-key', [pipelineKey, pipelineKey]);
+    if (mode === 'duplicada') {
+      const server: Server = app.getHttpServer();
+      server.once('request', (incoming) => {
+        for (let i = 0; i < incoming.rawHeaders.length; i += 2) {
+          if (incoming.rawHeaders[i].toLowerCase() === 'x-pipeline-key') receivedPipelineKeys.push(incoming.rawHeaders[i + 1]);
+        }
+      });
+      req.set({ 'x-pipeline-key': [pipelineKey, pipelineKey] } satisfies IncomingHttpHeaders);
+    }
     await req.expect(401);
+    if (mode === 'duplicada') expect(receivedPipelineKeys).toEqual([pipelineKey, pipelineKey]);
     expect(db.medicao.findMany).not.toHaveBeenCalled();
   });
   it.each([undefined, '', '   '])('configuração %j desabilita pipeline, mantendo JWT com o mesmo escopo', async (value) => {

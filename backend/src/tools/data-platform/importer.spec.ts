@@ -85,7 +85,10 @@ describe('Importação demonstrativa data-platform (somente Prisma simulado)', (
     expect(first.criacoes.talhoes).toBe(18);
     expect(state.talhoes[0]).toMatchObject({ codigo: 'T-01', propriedade_id: 101, area: 1 });
     expect(state.talhoes[0].culturas[0].data_plantio.toISOString()).toBe('2026-07-12T00:00:00.000Z');
-    expect(state.talhoes[0].culturas[0].colheitas[0].data_prevista.toISOString()).toBe('2026-12-05T00:00:00.000Z');
+    const dataPrevista = state.talhoes[0].culturas[0].colheitas[0].data_prevista;
+    expect(dataPrevista).toBeInstanceOf(Date);
+    if (dataPrevista === null) throw new Error('Colheita criada deve possuir data prevista');
+    expect(dataPrevista.toISOString()).toBe('2026-12-05T00:00:00.000Z');
     expect(state.dispositivos[0].codigo).toBe('SN-101');
     expect(state.dispositivos[0].talhao_id).toBe(state.talhoes[0].id);
     expect(first.sensores[0]).toMatchObject({ codigo: 'SN-101', dispositivoId: 2000, sensorId: 3000 });

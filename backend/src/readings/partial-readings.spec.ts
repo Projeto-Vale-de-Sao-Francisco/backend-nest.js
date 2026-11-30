@@ -6,7 +6,7 @@ import { CreateReadingDto } from './dto/create-reading.dto.js';
 import { ReadingsService } from './readings.service.js';
 
 const fields = ['temperatura', 'umidade', 'umidadeSolo', 'luminosidade', 'precipitacao', 'pressao'] as const;
-const persisted = ['temperatura', 'umidade', 'umidade_solo', 'luminosidade', 'precipitacao', 'pressao'];
+const persisted = ['temperatura', 'umidade', 'umidade_solo', 'luminosidade', 'precipitacao', 'pressao'] as const;
 
 describe('Ingestão parcial com persistência simulada e alertas reais', () => {
   let service: ReadingsService;
