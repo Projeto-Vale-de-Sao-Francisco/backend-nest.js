@@ -215,3 +215,85 @@ jobs:
           SIVALE_POSTGRES_TESTS: '1'
           SIVALE_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: npx --no-install vitest run --config vitest.config.postgres.ts
+
+      # Runs after existing analytics assertions; owns only its four market tables.
+      - name: Test market analytics endpoints against disposable PostgreSQL
+        env:
+          SIVALE_POSTGRES_TESTS: '1'
+          SIVALE_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: npx --no-install vitest run --config vitest.config.market-postgres.ts
+
+  populated-migrations-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      NODE_OPTIONS: --max-old-space-size=4096
+    # Separate service/job: never shares catalogs/history with the fully migrated tests.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: sivale_ci
+          POSTGRES_PASSWORD: sivale-populated-ci-only-ephemeral
+          POSTGRES_DB: sivale_populated_validation
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U sivale_ci -d sivale_populated_validation"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Validate independent populated database configuration
+        env:
+          SERVICE_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          set -Eeuo pipefail
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { appendFileSync, existsSync } from 'node:fs';
+          for (const key of ['DATABASE_URL', 'IMPORT_DATABASE_URL', 'PRELIMINARY_DATABASE_URL',
+                             'SIVALE_TEST_DATABASE_URL', 'SIVALE_POPULATED_TEST_DATABASE_URL', 'DOTENV_CONFIG_PATH']) {
+            assert(!process.env[key], 'Unexpected inherited database/environment configuration');
+          }
+          for (const file of ['../.env', '.env', 'prisma/.env']) assert(!existsSync(file), 'Environment files forbidden');
+          const port = process.env.SERVICE_PORT;
+          assert(/^[1-9]\d*$/.test(port ?? '') && Number(port) <= 65535, 'Missing disposable port');
+          const url = new URL(`postgresql://sivale_ci:sivale-populated-ci-only-ephemeral@127.0.0.1:${port}/sivale_populated_validation`);
+          assert.equal(url.hostname, '127.0.0.1');
+          assert.equal(url.port, port);
+          assert.equal(url.pathname, '/sivale_populated_validation');
+          appendFileSync(process.env.GITHUB_ENV,
+            `DATABASE_URL=${url.href}\nSIVALE_POPULATED_TEST_DATABASE_URL=${url.href}\nSIVALE_POPULATED_TEST_PORT=${port}\n`);
+          console.log('Independent populated disposable database configured; URL omitted.');
+          NODE
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx --no-install prisma generate
+
+      # No upfront migrate deploy: the suite deploys exactly 3 files, seeds only
+      # synthetic old-schema records, then deploys the final 2 ORIGINAL files.
+      - name: Test original migrations against populated legacy PostgreSQL
+        env:
+          SIVALE_POPULATED_POSTGRES_TESTS: '1'
+        run: npx --no-install vitest run --config vitest.config.populated-postgres.ts

@@ -157,3 +157,111 @@ prove these cases pass in PostgreSQL. Consult the workflow run for the exact
 published commit to establish which suites actually executed and passed. This
 workflow performs no production migration/import, Aiven access, deployment or
 official-data publication.
+
+## Market analytics endpoints against real PostgreSQL
+
+Configuration `vitest.config.market-postgres.ts` discovers only
+`market-analytics.pg-test.ts`, using the unchanged fully migrated disposable URL
+guard. It keeps the stable `threads`, `maxWorkers: 1`, `fileParallelism: false`
+settings. The workflow runs it **after** the existing analytics/ownership suites,
+so their exact eight-table assertions and fixtures remain unchanged.
+
+```text
+npx --no-install vitest run --config vitest.config.market-postgres.ts
+```
+
+The minimal Nest application uses the real `MercadoAnalyticsController`, service,
+DTOs, JWT strategy/guards and real Prisma/pg persistence. Synthetic users exercise
+all four classified profiles and COMUM, without property memberships. It does not
+instantiate ComexStat/PTAX providers or use mock database results. A Prisma query
+extension observes SQL and bound arguments before delegating to the original
+query; it does not replace results or errors.
+
+`fixtures/market-analytics.sql` transcribes the documented column structures and
+types from the data-platform contract/dictionary already reviewed: date calendar
+fields, text model/generation timestamps, bigint horizons/counts, double prices
+and metrics, and text origins. It includes the real documented logistics columns
+in the reference table so tests prove their exclusion from API responses/SELECTs.
+All rows and prices are invented CI examples; no official files are read at runtime
+or required in a clean checkout. The synthetic operational `Valor_Mercado` sentinel
+is independent from analytical prices and must remain unchanged.
+
+The 36 cases cover the four actual GET endpoints, global authorization, exact
+culture/square/destination-alias filtering, inclusive date boundaries, 30d/90d/12m
+period boundaries based on PostgreSQL's Brasília date, default period and explicit
+date/period intersection; 7/14/30-day forecast/metadata horizons; forecast
+data-base versus data-alvo; actual intervals and negative variations; null/zero
+prices, null origin, simulated/anchored origin, null/zero model metrics, proportions,
+large bigint counts and date/text serialization. Invalid filters must fail before
+analytics SQL. A malicious square remains a real bound parameter and yields no
+matches. Each table is temporarily renamed inside try/finally to test a real 503,
+sanitized errors, restoration and no operational/artificial fallback.
+
+The suite refuses pre-existing target market tables or reserved public IDs. It
+creates and drops only its four owned tables, restores public sentinel/user rows
+and compares all unrelated analytics rows before/after. If analytics did not
+exist, it may create an empty schema and drop it only after its own tables are
+removed, without CASCADE. A failure is not an instruction to clear other tables.
+This suite validates a synthetic reconstruction of the documented publication,
+not current Aiven grants, actual publications or a combined snapshot across routes.
+
+## Migrations over a populated independent database
+
+Configuration `vitest.config.populated-postgres.ts` discovers only
+`populated-migrations.pg-test.ts`. A new **independent workflow job and PostgreSQL
+18 service** use database `sivale_populated_validation`, never the database already
+migrated by the other suites. There is deliberately no upfront migrate deploy in
+this job. Existing suites and migration files are unchanged.
+
+Required variables are separate and fail closed:
+
+- `SIVALE_POPULATED_POSTGRES_TESTS=1`
+- `SIVALE_POPULATED_TEST_DATABASE_URL`: user `sivale_ci`, host `127.0.0.1`, database
+  `sivale_populated_validation`, explicit port and no URL options/fragment.
+- `SIVALE_POPULATED_TEST_PORT`: exactly that service port.
+- `DATABASE_URL`: absent or identical to the explicit populated test URL.
+- Other suite/import/preliminary database URLs must be absent.
+
+```text
+npx --no-install vitest run --config vitest.config.populated-postgres.ts
+```
+
+The suite verifies real server/user/database identity and refuses any existing
+public table. It creates a temporary workspace under `backend/.tmp/populated-ci-*`,
+copies `schema.prisma`, the migration lock and **only the first three original
+migration directories** byte for byte. Its generated Prisma config imports no
+dotenv and names only the explicit populated URL. The installed Prisma CLI runs
+`migrate deploy` without shell interpolation, seed or model generation. The schema
+copy is the current schema file; migrate deploy applies only the SQL files present
+in the temporary migration directory, not a schema diff. Assertions confirm
+exactly three migration records, ADMIN/COMUM only, pressure/polygon columns and no
+Talhao.codigo before inserting legacy data.
+
+`fixtures/populated-legacy.sql` then inserts synthetic old-schema data across 19
+tables: active/inactive COMUM and ADMIN users, company/property/team/permission
+links, legacy crops and plots, planting/harvest, operational market/recommendations,
+device/sensor/measurements, alert and audit. Values include nulls, zeros, flags,
+milliseconds, JSON and a long exact decimal. It uses no new roles or plot-code
+column. After the fixture commits, the final two ORIGINAL migration directories
+are copied and the real CLI runs migrate deploy/status again.
+
+The nine cases verify full data preservation via text JSON projections of **every
+pre-existing public table and column**, captured immediately before and after the
+two new migrations (excluding Prisma's own migration ledger). Keeping rows as text
+avoids JavaScript decimal rounding. They additionally check exact COMUM records
+and token/status/date values, IDs and graph links, null legacy codes, old column
+metadata/FK/index preservation, the additive code column/enum/index, all five
+completed original migration checksums, actual inserts using each new role,
+unique-code rejection, multiple NULL codes and FK enforcement. Functional writes
+of new roles/codes happen only after the post-migration preservation snapshot.
+
+No original schema/migration file is edited. Checksums are rechecked against the
+source files; cleanup removes only the verified temporary directory. Database
+contents are left for disposal with that job's PostgreSQL container. This does not
+test production volume/locking time, migration rollback/down scripts, repeated
+business actions or current Aiven state. There are no production connections.
+
+Collection, TypeScript/build, lint and actionlint are not passing results for
+PostgreSQL behavior. Consult the workflow run for the exact published commit for
+individual results of all five suites; skipped or failed stages are not approvals.
+Local execution requires correctly isolated PostgreSQL 18 services.
