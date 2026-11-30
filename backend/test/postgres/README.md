@@ -42,5 +42,39 @@ UTC timestamps and large integer serialization. The scoped risk fixture shares a
 farm grouping key across two properties and includes an incompatible farm-level
 summary to detect accidental disclosure.
 
-This stage does not test HTTP/JWT guards, real Aiven grants/publication, concurrency
-or rollback. No external service is invoked by these tests.
+## Ownership concurrency and rollback
+
+`ownership.pg-spec.ts` uses the same guarded connection and is automatically
+discovered by the existing PostgreSQL workflow. It invokes the real user and team
+services through four independent Prisma/pg pools, each limited to one connection:
+operations A/B, a transaction holding the property row, and a state observer.
+Distinct backend PIDs are checked. Tests wait for both operations to appear in
+`pg_stat_activity` with real blockers from `pg_blocking_pids`, then release the row.
+The two launch orders are covered; no result depends on which operation wins.
+Unexpected deadlocks/timeouts fail rather than counting as valid conflicts.
+
+Covered: concurrent team removals, global account inactivations, COMUM
+reclassification versus local role changes, global versus team mutations, and
+an account owning several properties. Assertions cover the last effective owner,
+soft removal, status/profile/tokenVersion, stable membership IDs/dates, and exact
+team audit actions/snapshots. Existing global-account behavior creates no new
+audit events, and that limitation is explicitly preserved.
+
+Controlled rollback failures use Prisma query extensions only to throw **after**
+the original database query has completed, inside the services' own transaction.
+No query result or lock is mocked. Tests cover inserted team audits and membership
+writes, global status changes, global reclassification and tokenVersion. A separate
+connection checks the full state after rejection and retention of a pre-existing
+audit event. Sequence values are not expected to roll back.
+
+`fixtures/ownership.sql` uses reserved company/user/property/link IDs starting at
+910001, disjoint from analytics data. The suite refuses pre-existing reserved IDs,
+removes only its own records in FK order between tests and on completion, and
+verifies analytics row counts/fingerprints remain unchanged. It neither creates
+nor clears analytics tables. Files run serially, so either suite order is safe;
+if a worker is killed before cleanup, discard the disposable service and rerun.
+
+HTTP/JWT guards and real Aiven grants/publication remain outside these suites.
+No external service is invoked. Local static checks do not establish that the
+new contention/rollback scenarios pass on PostgreSQL; that requires a later,
+explicitly authorized workflow run or an isolated local PostgreSQL 18 service.
