@@ -51,7 +51,7 @@ jobs:
 
       - name: Validate disposable database configuration
         env:
-          SERVICE_PORT: ${{ job.services.postgres.ports[5432] }}
+          SERVICE_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: |
           set -Eeuo pipefail
           node --input-type=module <<'NODE'
@@ -201,6 +201,14 @@ jobs:
 
       - name: Build backend
         run: npm run build
+
+      # Must run on the fresh database, before existing analytics fixtures.
+      # The suite removes only its own synthetic rows and verifies empty catalogs.
+      - name: Test preliminary catalogs and importer against disposable PostgreSQL
+        env:
+          SIVALE_POSTGRES_TESTS: '1'
+          SIVALE_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: npx --no-install vitest run --config vitest.config.catalog-postgres.ts
 
       - name: Test analytics against disposable PostgreSQL
         env:

@@ -78,3 +78,82 @@ HTTP/JWT guards and real Aiven grants/publication remain outside these suites.
 No external service is invoked. Local static checks do not establish that the
 new contention/rollback scenarios pass on PostgreSQL; that requires a later,
 explicitly authorized workflow run or an isolated local PostgreSQL 18 service.
+
+## Preliminary catalogs and principal importer (synthetic data only)
+
+New dedicated configuration: `vitest.config.catalog-postgres.ts`, using the same
+fail-closed `validationDatabaseUrl` checks and PostgreSQL 18/user/database identity
+verification. Command:
+
+```text
+npx --no-install vitest run --config vitest.config.catalog-postgres.ts
+```
+
+`catalog-import.pg-test.ts` has a distinct suffix, so the existing unit, E2E and
+`*.pg-spec.ts` suites keep their discovery and fixtures unchanged. The workflow
+runs this new command **before** the existing PostgreSQL suites, on the freshly
+migrated disposable service. The suite refuses any existing relevant public rows
+or analytics schema, checks the five completed migrations, then writes only
+synthetic fixtures. Afterward it deletes its own company descendants and fixture
+cultures and asserts empty catalogs, preserving the fresh-state prerequisites of
+the existing analytics suite. No tables or schemas are created/dropped by the new
+suite. Sequence values advance monotonically and are never reset; rollback may
+leave gaps, as expected in PostgreSQL.
+
+`fixtures/catalog-import.ts` builds three fake farms, 12 culture/variety pairs,
+18 plots and 36 physical-device/sensor pairs. Companies use reserved IDs 990001
+and 990002 and clearly invalid, synthetic document labels. No person or company
+details, geometry, areas, dates or agronomic parameters come from official data.
+The five legacy crop identities/IDs are imposed by the real preliminary tool;
+their parameter values and existing plot relationship are synthetic. Nine new
+pairs have explicit CI names. Generated property IDs deliberately differ from
+external farm IDs. The maps are projected to the principal manifest's fields;
+no filled production manifest is saved.
+
+The tests call the **unchanged** `preparePreliminary` and `importCatalog` functions
+with real Prisma clients/adapter/transactions and real PostgreSQL persistence.
+They do not call import CLIs, load `.env`, read the six official data-platform
+files, invoke the official provenance loader, create fake query results or use
+in-memory persistence. CLI argument/confirmation handling and the pinned-file
+hash loader are outside this suite; runtime authorization for preliminary apply
+is supplied explicitly as function arguments. The implementation
+`src/tools/data-platform/preliminary.ts` accompanies this suite so a clean checkout
+can execute it after Prisma generation. The preliminary CLI, its file-dependent
+unit tests and configuration template are not required by this configuration.
+The six official files are not needed in CI and must not be added for this purpose.
+
+Thirty cases cover creation/reuse, the three legacy cultures and two protected
+identities, the full original legacy graph/limits, per-field divergence reports,
+configurable company IDs/names/status, unresolved dry-run IDs, manifest maps,
+import graph/FKs, exact input codes, UTC planting/harvest dates, polygon ordering,
+null metadata, full-state/sequence equality for dry-run/idempotence and rejected
+conflicts. Ambiguity/conflict cases include inventory mismatch, missing company,
+company/property mismatch, duplicate property/culture, a legacy plot homonym,
+wrong culture ID, source-parent mismatch, plot ownership, wrong device parent
+and multiple logical sensors on one device.
+
+Four rollback cases inject an exception through Prisma query extensions **after
+the original INSERT has completed**: after the second property/culture write in
+preparation, and after the second plot/device write in import. The tools' own
+transactions must roll back all earlier parent/nested rows; an independent
+observer compares the entire persisted graph to the pre-failure snapshot.
+No error is accepted merely because no rows were written.
+
+Six race cases cover both launch orders for preliminary creation, principal plot
+creation and device/sensor creation over existing plots. Four independent,
+single-connection pools have distinct backend PIDs: operations A/B, lock gate
+and observer. `pg_stat_activity` and `pg_blocking_pids` must show both operations
+waiting on real locks before releasing the gate; fixed sleeps do not establish
+contention. At least one operation must commit. Only Prisma serialization/write
+conflict or unique-violation errors are accepted for a losing operation; explicit
+deadlock reports, timeouts and unrelated failures fail the test. P2034 sometimes
+uses generic write-conflict/deadlock wording, so classification cannot extract
+more detail than the driver supplies. Final row counts, codes and relationships
+must be unique, and a manual subsequent execution must create nothing. Neither
+tool gains retry behavior through the test harness.
+
+Static TypeScript checks, lint, collection and workflow syntax validation do not
+prove these cases pass in PostgreSQL. Consult the workflow run for the exact
+published commit to establish which suites actually executed and passed. This
+workflow performs no production migration/import, Aiven access, deployment or
+official-data publication.
