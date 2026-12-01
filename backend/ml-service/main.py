@@ -1,9 +1,11 @@
 
 from pathlib import Path
+import os
+import secrets
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
 app = FastAPI(
@@ -18,6 +20,28 @@ MODEL_PATH = BASE_DIR / "models" / "qualidade_uva_pipeline.joblib"
 
 # Carregar modelo ao iniciar a API
 modelo = joblib.load(MODEL_PATH)
+
+
+def configured_api_key():
+    key = os.environ.get("GRAPE_QUALITY_API_KEY")
+    if not key or not key.strip():
+        raise HTTPException(status_code=503, detail="Serviço indisponível")
+    return key
+
+
+def require_ml_api_key(request: Request):
+    expected = configured_api_key()
+    supplied = request.headers.getlist("x-ml-api-key")
+    if len(supplied) != 1 or not secrets.compare_digest(
+        supplied[0].encode("utf-8"), expected.encode("utf-8")
+    ):
+        raise HTTPException(status_code=401, detail="Não autorizado")
+
+
+@app.get("/healthz")
+def healthz():
+    configured_api_key()
+    return {"status": "ok"}
 
 
 @app.get("/")
@@ -57,7 +81,7 @@ def classificar_qualidade(pontuacao):
     return "Premium"
 
 
-@app.post("/predict/grape-quality")
+@app.post("/predict/grape-quality", dependencies=[Depends(require_ml_api_key)])
 def predict_grape_quality(dados: GrapeQualityInput):
 
     # Converter dados recebidos em DataFrame

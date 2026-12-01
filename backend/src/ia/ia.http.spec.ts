@@ -31,7 +31,7 @@ describe('POST /ia/qualidade-uva (JWT real, Prisma e FastAPI simulados)', () => 
   });
   beforeEach(() => {
     vi.clearAllMocks();
-    settings = { GRAPE_QUALITY_API_URL: 'https://uva.invalid', GRAPE_QUALITY_API_TIMEOUT_MS: 50 };
+    settings = { GRAPE_QUALITY_API_URL: 'https://uva.invalid', GRAPE_QUALITY_API_KEY: 'test-only-server-ml-key', GRAPE_QUALITY_API_TIMEOUT_MS: 50 };
     fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ quality_score: 3.21, quality_category: 'High' }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     users = ['ADMIN', 'PROPRIETARIO', 'PRODUTOR', 'AGRONOMO', 'COMUM'].map((tipo, i) => ({ id: i + 1, tipo, nome: `Pessoa ${i + 1}`, email: `p${i + 1}@example.com`, status: 'ATIVO', tokenVersion: 0 }));
@@ -47,6 +47,7 @@ describe('POST /ia/qualidade-uva (JWT real, Prisma e FastAPI simulados)', () => 
   it('anônimo e chaves técnicas não autenticam a operação', async () => {
     await post().expect(401);
     await post().set('x-pipeline-key', randomBytes(32).toString('hex')).set('x-api-key', randomBytes(32).toString('hex')).expect(401);
+    await post().set('x-ml-api-key', String(settings.GRAPE_QUALITY_API_KEY)).expect(401);
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it('COMUM recebe 403 sem consultar o Python', async () => {
@@ -61,12 +62,25 @@ describe('POST /ia/qualidade-uva (JWT real, Prisma e FastAPI simulados)', () => 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://uva.invalid/predict/grape-quality');
     expect(JSON.parse(init.body)).toEqual(input);
+    expect(init.headers['x-ml-api-key']).toBe(settings.GRAPE_QUALITY_API_KEY);
+    expect(JSON.stringify(response.body)).not.toContain(settings.GRAPE_QUALITY_API_KEY);
+    expect(JSON.stringify(profile.body)).not.toContain(settings.GRAPE_QUALITY_API_KEY);
     expect(init.headers).not.toHaveProperty('authorization'); expect(init.headers).not.toHaveProperty('Authorization');
   });
   it('preserva opcionais null, zero permitido e unidades sem completar medições ausentes', async () => {
     const body = { ...input, cluster_weight_g: null, sun_exposure_hours: 0, soil_moisture_percent: 100, rainfall_mm: 0 };
     await post(2, body).expect(200);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(body);
+  });
+  it('ignora a chave enviada pelo frontend e usa somente a configuração do servidor', async () => {
+    await post(2).set('x-ml-api-key', 'untrusted-client-value').expect(200);
+    expect(fetchMock.mock.calls[0][1].headers['x-ml-api-key']).toBe(settings.GRAPE_QUALITY_API_KEY);
+  });
+  it('sem chave configurada retorna 503 e mantém JWT e demais endpoints', async () => {
+    delete settings.GRAPE_QUALITY_API_KEY;
+    await post(2).set('x-ml-api-key', 'untrusted-client-value').expect(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await request(app.getHttpServer()).get('/auth/me').set('Authorization', `Bearer ${jwt.sign({ sub: 2, tokenVersion: 0 })}`).expect(200);
   });
   it.each([
     {}, { ...input, variety: null }, { ...input, acidity_ph: null }, { ...input, acidity_ph: 14.01 },

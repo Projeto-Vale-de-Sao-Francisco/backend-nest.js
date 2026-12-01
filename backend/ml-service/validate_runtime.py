@@ -5,14 +5,18 @@ Uses the standard library for HTTP so no test-only dependency is added to runtim
 """
 
 import hashlib
+import http.client
 import importlib
 import json
 import math
+import os
+import secrets
 import socket
 import threading
 import time
 import unittest
 import warnings
+from unittest.mock import patch
 from importlib.metadata import version
 from pathlib import Path
 from urllib.error import HTTPError
@@ -25,7 +29,7 @@ from sklearn.exceptions import InconsistentVersionWarning
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_SHA256 = "2ce1b52ddb436511c6c53b394fd116520cbd9beebaf41a96f76ede82f0824834"
-MAIN_SHA256 = "d2e7597872716d80a85f325bd6678d42b7adff10b257f4adad1d7ea2ffbe3f4b"
+MAIN_SHA256 = "ec38788f8aed4f2e33846bbe190680adfdeefda88c0926c57638adf7d69d76e0"
 REQUIRED = {
     "variety": "Syrah",
     "acidity_ph": 3.4,
@@ -55,6 +59,12 @@ class RuntimeValidation(unittest.TestCase):
         with warnings.catch_warnings():
             warnings.simplefilter("error", InconsistentVersionWarning)
             cls.api = importlib.import_module("main")
+
+        # Ephemeral test key, never printed or written to a file/.env.
+        cls.api_key = secrets.token_urlsafe(32)
+        cls.test_environment = patch.dict(os.environ, {"GRAPE_QUALITY_API_KEY": cls.api_key})
+        cls.test_environment.start()
+        cls.addClassCleanup(cls.test_environment.stop)
 
         cls.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         cls.sock.bind(("127.0.0.1", 0))
@@ -86,10 +96,13 @@ class RuntimeValidation(unittest.TestCase):
         if cls.thread.is_alive():
             raise AssertionError("Local validation server did not stop")
 
-    def request(self, path, body=None):
+    def request(self, path, body=None, key=True):
         data = None if body is None else json.dumps(body).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if key is not None:
+            headers["x-ml-api-key"] = self.api_key if key is True else key
         request = Request(self.base_url + path, data=data,
-                          headers={"Content-Type": "application/json"})
+                          headers=headers)
         try:
             response = self.client.open(request, timeout=10)
         except HTTPError as error:
@@ -124,6 +137,59 @@ class RuntimeValidation(unittest.TestCase):
 
     def test_required_fields_only(self):
         self.assert_prediction(REQUIRED)
+
+    def test_healthz_without_credentials(self):
+        status, body = self.request("/healthz", key=None)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"status": "ok"})
+
+    def test_missing_or_invalid_key_never_runs_model(self):
+        wrong_same_length = ("a" if self.api_key[0] != "a" else "b") + self.api_key[1:]
+        with patch.object(self.api.modelo, "predict") as predict:
+            for key in [None, "", "invalid", wrong_same_length]:
+                with self.subTest(case="absent" if key is None else "invalid"):
+                    status, body = self.request("/predict/grape-quality", REQUIRED, key=key)
+                    self.assertEqual(status, 401)
+                    self.assertEqual(body, {"detail": "Não autorizado"})
+            predict.assert_not_called()
+
+    def test_missing_configuration_fails_closed_and_healthz_not_ready(self):
+        with patch.object(self.api.modelo, "predict") as predict:
+            for key in [None, "", "   "]:
+                with patch.dict(os.environ):
+                    if key is None:
+                        os.environ.pop("GRAPE_QUALITY_API_KEY", None)
+                    else:
+                        os.environ["GRAPE_QUALITY_API_KEY"] = key
+                    for route, body in [("/predict/grape-quality", REQUIRED), ("/healthz", None)]:
+                        status, response = self.request(route, body)
+                        self.assertEqual(status, 503)
+                        self.assertEqual(response, {"detail": "Serviço indisponível"})
+            predict.assert_not_called()
+
+    def test_duplicate_keys_are_rejected_without_model_execution(self):
+        data = json.dumps(REQUIRED).encode("utf-8")
+        connection = http.client.HTTPConnection("127.0.0.1", self.sock.getsockname()[1], timeout=10)
+        try:
+            with patch.object(self.api.modelo, "predict") as predict:
+                connection.putrequest("POST", "/predict/grape-quality")
+                connection.putheader("Content-Type", "application/json")
+                connection.putheader("Content-Length", str(len(data)))
+                connection.putheader("x-ml-api-key", self.api_key)
+                connection.putheader("x-ml-api-key", self.api_key)
+                connection.endheaders(data)
+                response = connection.getresponse()
+                self.assertEqual(response.status, 401)
+                self.assertEqual(json.loads(response.read()), {"detail": "Não autorizado"})
+                predict.assert_not_called()
+        finally:
+            connection.close()
+
+    def test_key_uses_constant_time_comparison(self):
+        with patch.object(self.api.secrets, "compare_digest", wraps=secrets.compare_digest) as compare:
+            self.assert_prediction(REQUIRED)
+            self.assertEqual(compare.call_count, 1)
+            self.assertTrue(all(isinstance(value, bytes) for value in compare.call_args.args))
 
     def test_all_optional_fields(self):
         self.assert_prediction({**REQUIRED, **OPTIONAL})

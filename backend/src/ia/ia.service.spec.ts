@@ -13,7 +13,7 @@ describe('IaService / contrato Pydantic (HTTP simulado)', () => {
   const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true });
   const validate = (data: unknown) => pipe.transform(data, { type: 'body', metatype: QualidadeUvaDto });
   beforeEach(() => {
-    config = { GRAPE_QUALITY_API_URL: 'https://uva.invalid/base/', GRAPE_QUALITY_API_TIMEOUT_MS: 10000 };
+    config = { GRAPE_QUALITY_API_URL: 'https://uva.invalid/base/', GRAPE_QUALITY_API_KEY: 'test-only-ml-key', GRAPE_QUALITY_API_TIMEOUT_MS: 10000 };
     fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(output), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     service = new IaService({ get: (key: string, fallback?: unknown) => Object.hasOwn(config, key) ? config[key] : fallback } as ConfigService);
@@ -24,10 +24,37 @@ describe('IaService / contrato Pydantic (HTTP simulado)', () => {
     expect(await service.qualidadeUva({ ...input, token: 'nao-encaminhar', talhao_id: 1 } as QualidadeUvaDto)).toEqual(output);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://uva.invalid/base/predict/grape-quality');
-    expect(init).toMatchObject({ method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json', accept: 'application/json' } });
+    expect(init).toMatchObject({ method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-ml-api-key': config.GRAPE_QUALITY_API_KEY } });
+    expect(Object.keys(init.headers).sort()).toEqual(['accept', 'content-type', 'x-ml-api-key']);
     expect(JSON.parse(init.body)).toEqual(input);
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(init.headers).not.toHaveProperty('Authorization');
+  });
+  it.each([undefined, '', '   '])('sem chave configurada não chama FastAPI (%#)', async (key) => {
+    config.GRAPE_QUALITY_API_KEY = key;
+    await expect(service.qualidadeUva(input)).rejects.toMatchObject({ status: 503, message: 'Serviço de qualidade da uva não configurado corretamente' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('chave fica exclusivamente no header da FastAPI, sem eco em URL, corpo ou resultado', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...output, api_key: config.GRAPE_QUALITY_API_KEY })));
+    const result = await service.qualidadeUva(input);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).not.toContain(config.GRAPE_QUALITY_API_KEY);
+    expect(init.body).not.toContain(config.GRAPE_QUALITY_API_KEY);
+    expect(JSON.stringify(result)).not.toContain(config.GRAPE_QUALITY_API_KEY);
+    expect(result).toEqual(output);
+  });
+  it('não segue redirecionamento nem expõe a chave em falhas do upstream', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(String(config.GRAPE_QUALITY_API_KEY), { status: 302, headers: { location: 'https://outra.invalid' } }));
+    await expect(service.qualidadeUva(input)).rejects.toMatchObject({ status: 502, message: 'Resposta inválida do serviço de qualidade da uva' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][1].redirect).toBe('manual');
+    fetchMock.mockRejectedValueOnce(new Error(String(config.GRAPE_QUALITY_API_KEY)));
+    await expect(service.qualidadeUva(input)).rejects.toMatchObject({ status: 503, message: 'Serviço de qualidade da uva indisponível no momento' });
+  });
+  it('aceita timeout de 120 segundos configurado para cold start sem mudar o padrão', async () => {
+    config.GRAPE_QUALITY_API_TIMEOUT_MS = 120000;
+    await expect(service.qualidadeUva(input)).resolves.toEqual(output);
   });
   it('preserva null opcionais e valores nos limites Pydantic', async () => {
     const data = { ...input, acidity_ph: 0, sugar_content_brix: 100, cluster_weight_g: null, sun_exposure_hours: 24, soil_moisture_percent: 0, rainfall_mm: 0 };

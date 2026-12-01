@@ -1940,12 +1940,13 @@ No ambiente do **NestJS**, configurar:
 
 ```dotenv
 GRAPE_QUALITY_API_URL=""
+GRAPE_QUALITY_API_KEY=""
 GRAPE_QUALITY_API_TIMEOUT_MS=10000
 ```
 
 O campo vazio é apenas marcador do `.env.example` e **não fornece URL padrão**. Substituí-lo pela base real informada pelo responsável da FastAPI, sem o sufixo `/predict/grape-quality`. Bases com prefixo de caminho são aceitas; o NestJS acrescenta esse sufixo após o prefixo. Não incluir credenciais, query string ou fragmento na URL. Aceita HTTP/HTTPS configurados; em comunicação pública usar HTTPS, e reservar HTTP para redes internas/ambiente local conforme a infraestrutura real.
 
-URL ausente, vazia ou inválida deixa esta operação indisponível (503), sem impedir o restante da API de iniciar. Timeout padrão de 10.000 ms, configurável como inteiro entre 1 e 120.000 ms. Configuração inválida também resulta em 503. O limite cobre a comunicação e a leitura do JSON. O backend cancela a requisição ao atingir o tempo, mas isso não garante cancelamento de processamento já iniciado no Python.
+URL ausente, vazia ou inválida, ou chave de serviço ausente/vazia, deixa esta operação indisponível (503), sem impedir o restante da API de iniciar. Timeout padrão de 10.000 ms, configurável como inteiro entre 1 e 120.000 ms. Configuração inválida também resulta em 503. O limite cobre a comunicação e a leitura do JSON. O backend cancela a requisição ao atingir o tempo, mas isso não garante cancelamento de processamento já iniciado no Python. No Render gratuito, configurar explicitamente `GRAPE_QUALITY_API_TIMEOUT_MS=120000`: o serviço pode dormir após 15 minutos e levar cerca de um minuto para iniciar ([documentação Render](https://render.com/docs/free)). Isso não garante resposta dentro do limite. O cold start do próprio NestJS ocorre antes desse timer; o timeout do consumidor deve considerar ambos, sem mudança do frontend nesta etapa.
 
 Não segue redirecionamentos, não faz retries, não envia cookies/JWT do usuário, não grava entradas/resultados e não registra URL, payload ou erro bruto em logs deste módulo. Não usa cache ou previsão artificial para esconder falhas.
 
@@ -1965,15 +1966,17 @@ Erros não incluem traceback, entrada rejeitada ou corpo bruto do Python. Não r
 
 ### Autenticação entre serviços e limites
 
-O `main.py` analisado não implementa JWT, chave de serviço ou outra autenticação em `/predict/grape-quality`. A integração atual respeita esse contrato e envia apenas headers JSON; não introduz header obrigatório que dependa de alteração na FastAPI. A autenticação/gateway do ambiente publicado não foi inspecionada.
+NestJS e FastAPI usam o mesmo segredo de servidor `GRAPE_QUALITY_API_KEY`, configurado separadamente nos dois serviços. O NestJS acrescenta `x-ml-api-key` exclusivamente na requisição para `/predict/grape-quality` da base configurada, sem reutilizar headers recebidos do frontend e sem seguir redirects. O segredo não integra URL, corpo, resposta, `/auth/me`, logs ou configuração do frontend. Usar valor aleatório longo em ASCII, sem espaços; não há chave padrão.
 
-Se a FastAPI estiver publicamente acessível sem proteção adicional, chamadas diretas a ela podem contornar o JWT aplicado no NestJS. Para restringir inferência ao backend, é necessário acesso por rede privada ou gateway/reverse proxy com autenticação de serviço, coordenado com o responsável Python. Uma futura chave entre serviços precisa de validação efetiva no destino/gateway, armazenamento seguro e rotação; enviar um header sem validação no Python não protege o endpoint. Nenhuma dessas mudanças de infraestrutura/autenticação foi aplicada nesta etapa. O JWT do usuário NestJS não deve ser reutilizado como credencial de serviço sem acordo de contrato.
+A FastAPI compara os bytes da chave por `secrets.compare_digest`, sem comparação simples de igualdade. Header ausente, inválido ou duplicado retorna HTTP 401 com mensagem genérica, sem executar o modelo. Chave de ambiente ausente, vazia ou composta somente por espaços bloqueia a inferência com HTTP 503. Esses 401/503 do Python são traduzidos para 503 no NestJS; não são falha de JWT do usuário. Uma chave válida de serviço não substitui o JWT nem as permissões do frontend. Chamada direta à FastAPI depende do segredo, cuja confidencialidade deve ser preservada; não há autenticação individual de usuário no Python.
+
+`GET /healthz` da FastAPI não exige chave no header e retorna somente `{"status":"ok"}` quando a aplicação/modelo estão carregados e a chave está configurada; retorna 503 genérico se faltar a configuração. Não faz inferência, não revela versões, parâmetros, caminhos ou segredos, e pode ser usado como Health Check Path no Render. A raiz `/` existente foi preservada. A configuração de publicação e o comando Uvicorn estão em `backend/ml-service/README.md`; nenhum deploy foi realizado.
 
 CORS continua sendo o do NestJS para as origens do frontend. Comunicação de servidor para servidor com FastAPI não depende de CORS; CORS também não substitui autenticação do serviço.
 
-Modelo, arquivo joblib, dependências Python e limites de classificação não foram alterados nem executados nos testes. Não há persistência/auditoria de previsões ou validação agronômica real nesta etapa. Preços de mercado são consultados no PostgreSQL analytics, conforme a seção 25; não existe FastAPI para esse modelo.
+Modelo, arquivo joblib, dependências Python, entradas, saídas e limites de classificação foram preservados. A validação local Python executa o modelo real; os testes NestJS simulam essa fronteira. Não há persistência/auditoria de previsões ou validação agronômica real nesta etapa. Preços de mercado são consultados no PostgreSQL analytics, conforme a seção 25; não existe FastAPI para esse modelo.
 
-Testes de DTO, serviço, autorização e HTTP usam respostas FastAPI e Prisma simulados, com JWT real nos testes HTTP. Cobrem os quatro perfis, COMUM/anônimo, tokens inválidos/revogados, campos opcionais/null, limites, configuração ausente, timeout de conexão/corpo, erros de validação, indisponibilidade e respostas incompatíveis. Não acessam Aiven, FastAPI publicada ou qualquer serviço externo; não executam migrations ou seeds.
+Testes de DTO, serviço, autorização e HTTP usam respostas FastAPI e Prisma simulados, com JWT real nos testes HTTP. Cobrem os quatro perfis, COMUM/anônimo, tokens inválidos/revogados, campos opcionais/null, limites, configuração ausente, timeout de conexão/corpo, erros de validação, indisponibilidade, respostas incompatíveis e isolamento da chave de serviço. `validate_runtime.py` cobre autenticação e health check em loopback com o modelo real, preservando os testes de inferência e 17 entradas inválidas. Não acessam Aiven, FastAPI publicada ou qualquer serviço externo; não executam migrations ou seeds.
 
 ## 25. Mercado — preços analíticos e modelo preditivo
 

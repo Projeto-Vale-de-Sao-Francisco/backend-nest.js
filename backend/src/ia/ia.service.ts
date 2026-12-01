@@ -22,15 +22,17 @@ export class IaService {
     } catch {
       throw new ServiceUnavailableException('Serviço de qualidade da uva não configurado corretamente');
     }
+    const apiKey = this.config.get<string>('GRAPE_QUALITY_API_KEY');
+    if (typeof apiKey !== 'string' || !apiKey.trim()) throw new ServiceUnavailableException('Serviço de qualidade da uva não configurado corretamente');
     const timeout = Number(this.config.get<string | number>('GRAPE_QUALITY_API_TIMEOUT_MS', 10000));
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 120000) throw new ServiceUnavailableException('Timeout do serviço de qualidade da uva inválido');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
     try {
-      // Only model features cross the service boundary. Never forward user JWT, cookies or arbitrary body fields.
+      // Only model features and this service's key cross the boundary. Never forward frontend credentials.
       const response = await fetch(url.toString(), {
         method: 'POST', redirect: 'manual', signal: controller.signal,
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'x-ml-api-key': apiKey },
         body: JSON.stringify({ variety: dto.variety, acidity_ph: dto.acidity_ph, sugar_content_brix: dto.sugar_content_brix,
           berry_size_mm: dto.berry_size_mm, cluster_weight_g: dto.cluster_weight_g, sun_exposure_hours: dto.sun_exposure_hours,
           soil_moisture_percent: dto.soil_moisture_percent, rainfall_mm: dto.rainfall_mm }),
