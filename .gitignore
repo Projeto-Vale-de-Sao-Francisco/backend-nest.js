@@ -15,6 +15,8 @@ env/
 /backend/import-data/manifest*.json
 !/backend/import-data/manifest.template.json
 /backend/import-data/local/
+# Histórico recebido fora do diretório local; nunca versionar o CSV.
+/backend/import-data/historico_leituras_30d.csv
 
 # Build
 dist/

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "demonstrativo": true,
+  "autorizarEscrita": false,
+  "sha256Esperado": null,
+  "procedenciaConfirmada": false,
+  "politicaNulos": "pendente",
+  "tamanhoLote": 500,
+  "espacoLivreConfirmadoBytes": null
+}

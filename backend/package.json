@@ -8,6 +8,7 @@
   "type": "module",
   "scripts": {
     "import:data-platform": "tsx src/tools/data-platform/cli.ts",
+    "import:history-data-platform": "tsx src/tools/data-platform/history-cli.ts",
     "build": "nest build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
