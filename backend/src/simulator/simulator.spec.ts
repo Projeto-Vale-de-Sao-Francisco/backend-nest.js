@@ -26,6 +26,28 @@ afterEach(() => {
 });
 
 describe('Simulator ThingSpeak credentials', () => {
+  it('runs SN-101 once through ThingSpeak only, without backend writes or a recurring timer', async () => {
+    vi.stubEnv('THINGSPEAK_DEVICE', 'SN-101');
+    vi.stubEnv('API_URL', 'https://chico-talhao-backend.onrender.com');
+    const timer = vi.spyOn(globalThis, 'setInterval');
+    await import('./simulator.js');
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(get).toHaveBeenCalledOnce();
+    expect(get).toHaveBeenCalledWith(
+      'https://api.thingspeak.com/update',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          status: 'Dispositivo: SN-101',
+          field1: expect.any(Number), field2: expect.any(Number),
+          field3: expect.any(Number), field4: expect.any(Number), field5: expect.any(Number),
+        }),
+      }),
+    );
+    expect(post).not.toHaveBeenCalled();
+    expect(timer).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   it('does not contact ThingSpeak without an environment credential', async () => {
     vi.stubEnv('THINGSPEAK_WRITE_API_KEY', '');
     await import('./simulator.js');
@@ -74,7 +96,12 @@ describe('Simulator explicit configuration', () => {
     vi.stubEnv('DEVICE_API_KEY', 'mock-device');
     for (const key of ['THINGSPEAK_WRITE_API_KEY', 'THINGSPEAK_CHANNEL_ID', 'THINGSPEAK_DEVICE']) vi.stubEnv(key, '');
     await import('./simulator.js');
-    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    expect(post.mock.calls.map((call) => call[1].codigoDispositivo)).toEqual([
+      'ESP32-TALHAO-01', 'SEN-TH-02', 'SN-101',
+    ]);
+    // The endpoint accepts codigoDispositivo, not a client-supplied talhaoId.
+    for (const call of post.mock.calls) expect(call[1]).not.toHaveProperty('talhaoId');
     expect(post.mock.calls[0][2].headers['x-api-key']).toBe('mock-device');
     expect(get).not.toHaveBeenCalled();
   });

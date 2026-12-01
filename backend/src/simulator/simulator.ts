@@ -33,6 +33,9 @@ const INTERVAL_SECONDS = Number(process.env.SIMULATOR_INTERVAL_SECONDS || 15);
 const DISPOSITIVOS_SIMULADOS = [
   { codigo: 'ESP32-TALHAO-01', baseTemp: 27, baseUmid: 65 },
   { codigo: 'SEN-TH-02', baseTemp: 29, baseUmid: 55 },
+  // Sensor 3, T-01, propriedade 3. O backend resolve o vínculo pelo código;
+  // talhaoId é referência local e não deve ser acrescentado ao payload da API.
+  { codigo: 'SN-101', talhaoId: 6, baseTemp: 27, baseUmid: 65 },
 ];
 
 const ONLY_THINGSPEAK =
