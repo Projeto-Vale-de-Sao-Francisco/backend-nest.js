@@ -68,14 +68,14 @@ export interface PreliminaryConfig {
     unidadeArea: 'ha';
   }[];
 }
-const commit = 'bcea25cb6bdbc32b51fc892f991ad6d883012aa9';
+const commit = 'b49be6fb931d1497b5eff35987ab7edb68635037';
 const hashes: Record<string, string> = {
   'fazendas.json':
     '3e046733db6b2f7d75eb6527abeb2ceeb75de40f7c4eff92342f26df4b619289',
   'talhoes.json':
     'e539acbba2796d884aa8b80b7bc6fcd4c0edaf66d7bdf9d4d60ac8db37f03e07',
   'culturas.json':
-    '10feeefd46986d8b10c169c4ee9068cbbec416b0065a96fe4c39f6b5ab04017f',
+    'dbabbf95f65b7836fe40128858214860dc0e4d920e5d3d0444a851d6518da65b',
   'sensores.json':
     '156f46ebef1ee35ef0fe0ab38bcdab176e7d2452b2da187fc6f0a23c908e6574',
   'DICIONARIO_DE_DADOS.md':
@@ -375,7 +375,7 @@ export async function preparePreliminary(
         divergencias,
         legadosIntactos: [1, 3],
         observacoes: [
-          'Keitt e Arra 15 usam os limites de sua cultura; variedades constam somente nos talhões.',
+          'Keitt e Arra 15 constam em culturas.json e usam os limites gerais de sua cultura.',
           'Parâmetros preditivos e datas de colheita não são alterados.',
         ],
       };

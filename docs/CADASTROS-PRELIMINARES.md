@@ -29,15 +29,15 @@ Diferenças esperadas, sempre calculadas novamente a partir do destino:
 
 Os limites e ciclos desses três registros permanecem inalterados, inclusive quando nulos ou diferentes do inventário informado. O relatório explicita cada divergência e sua preservação. Isso também preserva o efeito dos cadastros sobre talhões legados. O resultado não promete uniformidade agronômica entre variedades antigas e novas.
 
-Novas culturas copiam temperatura, umidade do ar, ciclo informativo e descrição de `culturas.json`. Keitt e Arra 15 constam somente em `talhoes.json`: exigem aceitação explícita do uso dos parâmetros da respectiva cultura. Não são inventados limites por variedade, pH, umidade do solo ou coeficientes preditivos. Não recalcula datas de plantio/colheita nem substitui ciclos nominais do modelo.
+Novas culturas copiam temperatura, umidade do ar, ciclo informativo e descrição de `culturas.json`. Na revisão `b49be6fb931d1497b5eff35987ab7edb68635037`, Keitt e Arra 15 também constam nesse arquivo; o responsável confirmou o uso dos parâmetros gerais da respectiva cultura. Não são inventados limites por variedade, pH, umidade do solo ou coeficientes preditivos. Não recalcula datas de plantio/colheita nem substitui ciclos nominais do modelo.
 
 ## Procedência e configuração
 
-Lê os arquivos locais oficiais em `backend/import-data/data-platform/`. Confere o repositório, commit `bcea25cb6bdbc32b51fc892f991ad6d883012aa9`, os cinco SHA-256 fixados no código e os registros correspondentes de `REFERENCIAS.json`, sem downloads. Uma revisão futura exige revisão explícita dos hashes e testes.
+Lê os arquivos locais oficiais em `backend/import-data/data-platform/`. Confere o repositório, commit `b49be6fb931d1497b5eff35987ab7edb68635037`, os cinco SHA-256 fixados no código e os registros correspondentes de `REFERENCIAS.json`, sem downloads durante a execução. Uma revisão futura exige revisão explícita dos hashes e testes. As cinco cópias upstream e o índice local `REFERENCIAS.json` permanecem separados; o índice registra também a revisão anterior. O responsável confirmou que fazendas, produtores, talhões, polígonos, sensores e culturas são fictícios de demonstração e autorizou uso publicado e versionamento. Essa autorização não equivale a autorização para escrita, commit, push ou deploy nesta etapa.
 
-Copiar `backend/import-data/preliminary.template.json` para uma configuração revisada. O modelo contém empresas e razões sociais nulas e não pode ser executado sem decisões. Por fazenda, preencher `empresaId`, `razaoSocialEsperada` e confirmar `unidadeArea: "ha"`. A empresa ID 2, razão social `[DEMO] Agro E7`, é apenas uma proposta para as três fazendas; não existe seleção padrão. É possível escolher empresas distintas, desde que existentes, ativas e com razão social exata. Não copiar ou gerar CPF/CNPJ. Os nomes de produtores na origem não estabelecem identidade empresarial.
+Copiar `backend/import-data/preliminary.template.json` para uma configuração revisada. O modelo contém empresas e razões sociais nulas e não pode ser executado sem decisões. Por fazenda, preencher `empresaId`, `razaoSocialEsperada` e confirmar `unidadeArea: "ha"`. A empresa responsável deve ser escolhida explicitamente na configuração local revisada; não existe seleção padrão nem mapa de IDs de produção neste documento. É possível escolher empresas distintas, desde que existentes, ativas e com razão social exata. Não copiar ou gerar CPF/CNPJ. Os nomes de produtores na origem não estabelecem identidade empresarial.
 
-Confirmar `aceitarVariedadesSomenteNosTalhoes: true` após revisar Keitt e Arra 15. Manter `autorizarEscrita: false` para a revisão inicial. A autorização de escrita futura exige alteração consciente desse campo e confirmação independente no ambiente.
+Na configuração local revisada, `aceitarVariedadesSomenteNosTalhoes: true` registra o aceite já recebido para Keitt e Arra 15. O nome do campo foi preservado por compatibilidade, embora as variedades agora também constem em `culturas.json`. Manter `autorizarEscrita: false`. A autorização de escrita futura exige alteração consciente desse campo e confirmação independente no ambiente. O dry-run avalia a empresa configurada sem autorizar escrita; a decisão aprovada e os IDs efetivos permanecem somente nos arquivos locais ignorados.
 
 Propriedades: Fazenda Santa Helena (Petrolina/PE, 1240 ha), Fazenda Boa Vista (Juazeiro/BA, 3180 ha) e Sítio Três Irmãos (Mossoró/RN, 186 ha). Coordenadas são copiadas da origem, status cadastral `ativo`. Uma propriedade de nome equivalente existente só é reutilizada com correspondência exata de todos os campos propostos e empresa; qualquer divergência ou multiplicidade bloqueia. Nunca transfere propriedades entre empresas. IDs externos de fazenda não são IDs de propriedade.
 
@@ -48,15 +48,15 @@ Executar a partir de `backend`, usando dependências já instaladas. A CLI não 
 Dry-run padrão e equivalente explícito:
 
 ```powershell
-npx --no-install tsx src/tools/data-platform/preliminary-cli.ts --config import-data/preliminary.revisado.json
-npx --no-install tsx src/tools/data-platform/preliminary-cli.ts --config import-data/preliminary.revisado.json --dry-run
+npx --no-install tsx src/tools/data-platform/preliminary-cli.ts --config import-data/local/preliminary.revisado.json
+npx --no-install tsx src/tools/data-platform/preliminary-cli.ts --config import-data/local/preliminary.revisado.json --dry-run
 ```
 
 Somente após autorização do responsável, revisão do relatório e `autorizarEscrita: true` na configuração:
 
 ```powershell
 $env:PRELIMINARY_DATA_PLATFORM_CONFIRM = 'AUTORIZO_CADASTROS_PRELIMINARES'
-npx --no-install tsx src/tools/data-platform/preliminary-cli.ts --config import-data/preliminary.revisado.json --apply
+npx --no-install tsx src/tools/data-platform/preliminary-cli.ts --config import-data/local/preliminary.revisado.json --apply
 ```
 
 Não há script npm novo nem execução automática no bootstrap. Não usar seeds nem `start:prod` para esta tarefa.
@@ -80,4 +80,4 @@ npx --no-install vitest run src/tools/data-platform/preliminary.spec.ts
 npx --no-install tsc --noEmit --incremental false
 ```
 
-Testes usam estado em memória e transação simulada por cópia/commit; não instanciam conexão. Cobrem procedência adulterada, configuração, autorização, CLI, nove ausências/três reutilizações, divergências, mapas, conflitos, idempotência e rollback tardio. Verificam emissão dos comandos de bloqueio, mas não provam concorrência, permissões, snapshot ou rollback em PostgreSQL real. Não consultam Aiven. A checagem TypeScript global também pode apontar erros preexistentes fora deste recorte.
+Estes testes unitários usam estado em memória e transação simulada por cópia/commit; não instanciam conexão. Cobrem procedência adulterada, configuração, autorização, CLI, nove ausências/três reutilizações, divergências, mapas, conflitos, idempotência e rollback tardio. Não consultam Aiven. A suíte separada `test/postgres/catalog-import.pg-test.ts` cobre persistência real, concorrência e rollback no PostgreSQL descartável; sua aprovação anterior não representa execução de importação em produção.

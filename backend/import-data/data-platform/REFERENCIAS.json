@@ -1,0 +1,242 @@
+{
+  "repository": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform",
+  "ref": "b49be6f",
+  "commit": "b49be6fb931d1497b5eff35987ab7edb68635037",
+  "main_at_review": "b49be6fb931d1497b5eff35987ab7edb68635037",
+  "retrieved_at_utc": "2026-12-01T20:07:00.608158+00:00",
+  "method": "GitHub Contents API pinned to commit; original bytes preserved; Git blob SHA-1 verified",
+  "previous_commit": "bcea25cb6bdbc32b51fc892f991ad6d883012aa9",
+  "files": [
+    {
+      "source_path": "seeds/fazendas.json",
+      "local_path": "backend/import-data/data-platform/fazendas.json",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/b49be6fb931d1497b5eff35987ab7edb68635037/seeds/fazendas.json",
+      "git_blob_sha1": "b734a56001c8da1e60d5d5f1a3810c38c48746a4",
+      "sha256": "3e046733db6b2f7d75eb6527abeb2ceeb75de40f7c4eff92342f26df4b619289",
+      "bytes": 553,
+      "previous_sha256": "3e046733db6b2f7d75eb6527abeb2ceeb75de40f7c4eff92342f26df4b619289",
+      "change": "unchanged",
+      "format": "JSON Lines",
+      "comparison": {
+        "previous_count": 3,
+        "current_count": 3,
+        "changed_records": []
+      }
+    },
+    {
+      "source_path": "seeds/talhoes.json",
+      "local_path": "backend/import-data/data-platform/talhoes.json",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/b49be6fb931d1497b5eff35987ab7edb68635037/seeds/talhoes.json",
+      "git_blob_sha1": "ce4e1eb24724dd1085649e7ca7677ed11222df12",
+      "sha256": "e539acbba2796d884aa8b80b7bc6fcd4c0edaf66d7bdf9d4d60ac8db37f03e07",
+      "bytes": 7595,
+      "previous_sha256": "e539acbba2796d884aa8b80b7bc6fcd4c0edaf66d7bdf9d4d60ac8db37f03e07",
+      "change": "unchanged",
+      "format": "JSON Lines",
+      "comparison": {
+        "previous_count": 18,
+        "current_count": 18,
+        "changed_records": []
+      }
+    },
+    {
+      "source_path": "seeds/sensores.json",
+      "local_path": "backend/import-data/data-platform/sensores.json",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/b49be6fb931d1497b5eff35987ab7edb68635037/seeds/sensores.json",
+      "git_blob_sha1": "36efe10ea503b1028e57c788a742233f4d4ea7a8",
+      "sha256": "156f46ebef1ee35ef0fe0ab38bcdab176e7d2452b2da187fc6f0a23c908e6574",
+      "bytes": 7088,
+      "previous_sha256": "156f46ebef1ee35ef0fe0ab38bcdab176e7d2452b2da187fc6f0a23c908e6574",
+      "change": "unchanged",
+      "format": "JSON Lines",
+      "comparison": {
+        "previous_count": 36,
+        "current_count": 36,
+        "changed_records": []
+      }
+    },
+    {
+      "source_path": "seeds/culturas.json",
+      "local_path": "backend/import-data/data-platform/culturas.json",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/b49be6fb931d1497b5eff35987ab7edb68635037/seeds/culturas.json",
+      "git_blob_sha1": "f38ca5755bbdfaf4257a69e69bbe95ec91fceab1",
+      "sha256": "dbabbf95f65b7836fe40128858214860dc0e4d920e5d3d0444a851d6518da65b",
+      "bytes": 932,
+      "previous_sha256": "10feeefd46986d8b10c169c4ee9068cbbec416b0065a96fe4c39f6b5ab04017f",
+      "change": "updated",
+      "format": "JSON Lines",
+      "comparison": {
+        "previous_count": 4,
+        "current_count": 4,
+        "changed_records": [
+          {
+            "before": {
+              "nome": "Manga",
+              "variedades": "Palmer, Tommy Atkins, Kent",
+              "temperatura_min": 24,
+              "temperatura_max": 30,
+              "umidade_min": 50,
+              "umidade_max": 70,
+              "ciclo_medio_dias": 120,
+              "descricao": "Perene. Principal fruta de exportação da propriedade."
+            },
+            "after": {
+              "nome": "Manga",
+              "variedades": "Palmer, Tommy Atkins, Kent, Keitt",
+              "temperatura_min": 24,
+              "temperatura_max": 30,
+              "umidade_min": 50,
+              "umidade_max": 70,
+              "ciclo_medio_dias": 120,
+              "descricao": "Perene. Principal fruta de exportação da propriedade."
+            }
+          },
+          {
+            "before": {
+              "nome": "Uva",
+              "variedades": "Vitória, Thompson, Crimson",
+              "temperatura_min": 20,
+              "temperatura_max": 30,
+              "umidade_min": 45,
+              "umidade_max": 65,
+              "ciclo_medio_dias": 120,
+              "descricao": "Duas safras por ano com poda programada."
+            },
+            "after": {
+              "nome": "Uva",
+              "variedades": "Vitória, Thompson, Crimson, Arra 15",
+              "temperatura_min": 20,
+              "temperatura_max": 30,
+              "umidade_min": 45,
+              "umidade_max": 65,
+              "ciclo_medio_dias": 120,
+              "descricao": "Duas safras por ano com poda programada."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "source_path": "docs/DICIONARIO_DE_DADOS.md",
+      "local_path": "backend/import-data/data-platform/DICIONARIO_DE_DADOS.md",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/b49be6fb931d1497b5eff35987ab7edb68635037/docs/DICIONARIO_DE_DADOS.md",
+      "git_blob_sha1": "16cb1575a0ab9d49418b4fb1248f8f4bd3a9e435",
+      "sha256": "b41a86bca589be29dbe6c4d9a9f16add27442fc5b41529d0542830a89953b735",
+      "bytes": 45346,
+      "previous_sha256": "b41a86bca589be29dbe6c4d9a9f16add27442fc5b41529d0542830a89953b735",
+      "change": "unchanged",
+      "format": "Markdown"
+    }
+  ],
+  "commit_changed_paths": [
+    "seeds/culturas.json"
+  ],
+  "comparison_status": "ahead",
+  "comparison_changed_paths": [
+    "extrator/extrator.py",
+    "seeds/culturas.json",
+    "tests/test_extrator.py"
+  ],
+  "authorization": {
+    "source": "Confirmacoes definitivas transmitidas pelo usuario nesta etapa, atribuidas ao responsavel Data Platform",
+    "demonstrative": true,
+    "fictitious_entities": [
+      "fazendas",
+      "produtores",
+      "talhoes",
+      "poligonos",
+      "sensores",
+      "culturas"
+    ],
+    "published_environment_use_authorized": true,
+    "backend_source_versioning_authorized": true,
+    "database_writes_authorized": false,
+    "commit_push_deploy_authorized": false,
+    "areas_unit": "ha",
+    "general_culture_parameters_accepted": [
+      "Manga/Keitt",
+      "Uva/Arra 15"
+    ],
+    "demonstrative_hardware": {
+      "estacao_climatica": "ESP32 + DHT22",
+      "sonda_solo": "ESP32 + sensor capacitivo de umidade"
+    }
+  },
+  "validation": {
+    "fazendas": 3,
+    "talhoes": 18,
+    "equipamentos": 36,
+    "culturas": 4,
+    "cultura_variedade": 12,
+    "areas_por_fazenda": [
+      {
+        "fazenda_id": 1,
+        "nome": "Fazenda Santa Helena",
+        "talhoes": 6,
+        "area_talhoes_ha": "204.86",
+        "area_fazenda_ha": 1240
+      },
+      {
+        "fazenda_id": 2,
+        "nome": "Fazenda Boa Vista",
+        "talhoes": 9,
+        "area_talhoes_ha": "302.55",
+        "area_fazenda_ha": 3180
+      },
+      {
+        "fazenda_id": 3,
+        "nome": "Sítio Três Irmãos",
+        "talhoes": 3,
+        "area_talhoes_ha": "172.34",
+        "area_fazenda_ha": 186
+      }
+    ],
+    "all_plot_varieties_listed_in_culturas": true,
+    "cross_references_valid": true
+  },
+  "supporting_sources": [
+    {
+      "source_path": "src/common.py",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/bcea25cb6bdbc32b51fc892f991ad6d883012aa9/src/common.py",
+      "git_blob_sha1": "9f1df57cd1445172f2ea70567cb35572b5096fdd",
+      "sha256": "40c4624da56d3d83dd0fc8194d7eb76fc6812ffbda816af47dc05a7b66d13e2d",
+      "purpose": "Read-only analysis of model cycles; source code not copied or executed"
+    },
+    {
+      "source_path": "src/gold/g02_features_ml.py",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/bcea25cb6bdbc32b51fc892f991ad6d883012aa9/src/gold/g02_features_ml.py",
+      "git_blob_sha1": "90251f5c371608f79350872ecbd8ab7871541fb5",
+      "sha256": "9d9bba06dd9d265639846a0f9a085b6cad40046133b708259c9690f82697d75d",
+      "purpose": "Read-only analysis of model cycles; source code not copied or executed"
+    },
+    {
+      "source_path": "src/bronze/b04_safras_vigor.py",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/bcea25cb6bdbc32b51fc892f991ad6d883012aa9/src/bronze/b04_safras_vigor.py",
+      "git_blob_sha1": "f1118cdae88408ee9ed96eaa6f1d45ca0eb877b7",
+      "sha256": "33a25227bef3336f49507aee4e1bbdfebfc80ccb2da97981f2174b1f1f7c02b5",
+      "purpose": "Read-only analysis of model cycles; source code not copied or executed"
+    },
+    {
+      "source_path": "src/ml/m01_treino_predicao.py",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/bcea25cb6bdbc32b51fc892f991ad6d883012aa9/src/ml/m01_treino_predicao.py",
+      "git_blob_sha1": "11fdc67f54ab733d0687093ac4bfc5d59af4e2d5",
+      "sha256": "f401c79d0c56aeeecbff0b5c58aac5f40fa6929399ecd977845d334247532643",
+      "purpose": "Read-only analysis of model cycles; source code not copied or executed"
+    },
+    {
+      "source_path": "src/silver/s01_referencias.py",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/bcea25cb6bdbc32b51fc892f991ad6d883012aa9/src/silver/s01_referencias.py",
+      "git_blob_sha1": "32d4ba93d98ea4aee0530edfa1cf7a66a8875309",
+      "sha256": "7a585466c7ca203576bb724bf146d35511ab3d0f7c9f2f8104f0da1aac9abe6e",
+      "purpose": "Read-only analysis of model cycles; source code not copied or executed"
+    },
+    {
+      "source_path": "docs/CONTRATO_PREDICOES.md",
+      "source_url": "https://github.com/Projeto-Vale-de-Sao-Francisco/data-platform/blob/bcea25cb6bdbc32b51fc892f991ad6d883012aa9/docs/CONTRATO_PREDICOES.md",
+      "git_blob_sha1": "9056c4a6c9c8bb8af4a94c76b9204b175636bb01",
+      "sha256": "5b2c328db220905d1dc25171d0e2ab277a3f3b81c6ff6f2bf39ff81da320e8c0",
+      "purpose": "Read-only analysis of model cycles; source code not copied or executed"
+    }
+  ],
+  "supporting_sources_note": "Referencias historicas da analise de parametros preditivos, mantidas no commit original indicado em cada URL; nao baixadas, executadas ou atualizadas nesta revisao. Ciclos informativos de culturas.json nao substituem parametros preditivos."
+}
