@@ -111,6 +111,14 @@ O relatório JSON informa modo, quantidades de criações, mapas de fazendas/pro
 
 ## Idempotência, transação e conflitos
 
+O CLI escreve falhas como JSON no stderr, preservando mensagem e códigos Prisma/PostgreSQL disponíveis, inclusive causas do adapter, sem serializar stacks, parâmetros SQL ou objetos de conexão. URLs e segredos de conexão conhecidos são ocultados. Quem chama `importCatalog` diretamente deve usar `catalogImportDiagnostic(error, [connectionString])` no relatório protegido, fornecendo explicitamente a URL quando ela foi lida de arquivo em vez do ambiente. Não imprimir a exceção bruta.
+
+O diagnóstico mantém a identidade da exceção original e informa etapa (`validation`, `transaction-start`, `snapshot`, `plan`, `write-talhao-plantio-colheita`, `write-dispositivo-sensor` ou `commit`), código oficial em processamento, tempo total, tempo na etapa e timeout transacional. Falhas anteriores à chamada do importador não possuem contexto transacional. Uma falha no encerramento da conexão é reportada separadamente e não substitui a falha principal.
+
+O dry-run não percorre os inserts aninhados. A aquisição de conexão/transação, o timeout de execução, `statement_timeout` e `lock_timeout` são limites distintos. O importador mantém o timeout de execução de 60 segundos; não aumenta limites nem faz retry automaticamente. Uma conexão previamente sondada pode ser removida pelo timeout de ociosidade do pool antes da aplicação; uma reprodução local bem-sucedida não prova a latência nem os locks da execução remota que falhou.
+
+Antes de repetir uma aplicação que falhou, conferir por leitura o estado do banco e capturar o erro completo sanitizado. Uma falha durante commit exige verificação do resultado no banco; o relatório não deve presumir rollback somente porque recebeu uma exceção.
+
 - Primeiro valida arquivos e manifesto; depois lê o estado e planeja **todas** as ações antes de inserir.
 - Uma transação `Serializable`, com timeout de 60 segundos, envolve consulta/plano e todos os inserts. Cria apenas novos talhões com plantio/previsão aninhados e novos dispositivos com sensor aninhado. Não executa update, delete, upsert ou DDL.
 - Reexecução com o mesmo manifesto e estado compatível encontra os registros e não cria duplicados. Não reconcilia alterações operacionais posteriores: divergências em status, polígono, área, plantio, previsão ou sensores interrompem a execução, preservando o banco.

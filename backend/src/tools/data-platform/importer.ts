@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
+import { rememberImportFailure } from './import-diagnostics.js';
 
 export class ImportConflict extends Error {}
 const fail = (message: string): never => { throw new ImportConflict(message); };
@@ -171,29 +172,43 @@ async function snapshot(tx: Prisma.TransactionClient): Promise<Snapshot> {
 
 export async function importCatalog(client: PrismaClient, s: Sources, m: Manifest, dryRun = true) {
   // Input validation happens before any database access; all conflicts are planned before any insert.
-  validateSources(s); validateManifest(s, m);
-  return client.$transaction(async (tx) => {
-    const state = await snapshot(tx);
-    const plan = planImport(s, m, state);
-    const lotIds = new Map(state.talhoes.filter((t) => t.codigo).map((t) => [t.codigo!, t.id]));
-    const sensorIds = new Map(state.dispositivos.map((d) => [d.codigo, { dispositivoId: d.id, sensorId: d.sensores[0]?.id ?? null }]));
-    if (!dryRun) {
-      for (const action of plan.talhoes) {
-        const created = await tx.talhao.create({ data: action.data });
-        lotIds.set(action.codigo, created.id);
+  const started = performance.now();
+  let stage = 'validation', codigo: string | undefined, stageStarted = started;
+  const mark = (next: string, code?: string) => { stage = next; codigo = code; stageStarted = performance.now(); };
+  try {
+    validateSources(s); validateManifest(s, m);
+    mark('transaction-start');
+    return await client.$transaction(async (tx) => {
+      mark('snapshot');
+      const state = await snapshot(tx);
+      mark('plan');
+      const plan = planImport(s, m, state);
+      const lotIds = new Map(state.talhoes.filter((t) => t.codigo).map((t) => [t.codigo!, t.id]));
+      const sensorIds = new Map(state.dispositivos.map((d) => [d.codigo, { dispositivoId: d.id, sensorId: d.sensores[0]?.id ?? null }]));
+      if (!dryRun) {
+        for (const action of plan.talhoes) {
+          mark('write-talhao-plantio-colheita', action.codigo);
+          const created = await tx.talhao.create({ data: action.data });
+          lotIds.set(action.codigo, created.id);
+        }
+        for (const action of plan.dispositivos) {
+          mark('write-dispositivo-sensor', action.codigo);
+          const talhaoId = lotIds.get(action.talhaoCodigo);
+          check(talhaoId, `Referência de talhão não resolvida: ${action.talhaoCodigo}`);
+          const created = await tx.dispositivo.create({ data: { ...action.data, talhao_id: talhaoId }, include: { sensores: true } });
+          sensorIds.set(action.codigo, { dispositivoId: created.id, sensorId: created.sensores[0].id });
+        }
       }
-      for (const action of plan.dispositivos) {
-        const talhaoId = lotIds.get(action.talhaoCodigo);
-        check(talhaoId, `Referência de talhão não resolvida: ${action.talhaoCodigo}`);
-        const created = await tx.dispositivo.create({ data: { ...action.data, talhao_id: talhaoId }, include: { sensores: true } });
-        sensorIds.set(action.codigo, { dispositivoId: created.id, sensorId: created.sensores[0].id });
-      }
-    }
-    return {
-      dryRun, criacoes: { talhoes: plan.talhoes.length, plantios: plan.talhoes.length, previsoesColheita: plan.talhoes.length, dispositivos: plan.dispositivos.length, sensores: plan.dispositivos.length },
-      fazendas: plan.correspondencias,
-      talhoes: s.talhoes.map((t) => ({ codigo: t.codigo, id: lotIds.get(t.codigo) ?? null, fazendaId: t.fazenda_id, propriedadeId: m.fazendas.find((f) => f.fazendaId === t.fazenda_id)!.propriedadeId })),
-      sensores: s.sensores.map((sensor) => ({ codigo: sensor.codigo, talhaoCodigo: sensor.talhao_codigo, ...(sensorIds.get(sensor.codigo) ?? { dispositivoId: null, sensorId: null }) })),
-    };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
+      mark('commit');
+      return {
+        dryRun, criacoes: { talhoes: plan.talhoes.length, plantios: plan.talhoes.length, previsoesColheita: plan.talhoes.length, dispositivos: plan.dispositivos.length, sensores: plan.dispositivos.length },
+        fazendas: plan.correspondencias,
+        talhoes: s.talhoes.map((t) => ({ codigo: t.codigo, id: lotIds.get(t.codigo) ?? null, fazendaId: t.fazenda_id, propriedadeId: m.fazendas.find((f) => f.fazendaId === t.fazenda_id)!.propriedadeId })),
+        sensores: s.sensores.map((sensor) => ({ codigo: sensor.codigo, talhaoCodigo: sensor.talhao_codigo, ...(sensorIds.get(sensor.codigo) ?? { dispositivoId: null, sensorId: null }) })),
+      };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
+  } catch (error: unknown) {
+    rememberImportFailure(error, { stage, codigo, elapsedMs: Math.round(performance.now() - started), stageElapsedMs: Math.round(performance.now() - stageStarted), transactionTimeoutMs: 60000 });
+    throw error;
+  }
 }

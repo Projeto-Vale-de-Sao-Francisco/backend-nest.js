@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../generated/prisma/client.js';
+import { catalogImportDiagnostic } from './import-diagnostics.js';
 import { importCatalog, ImportConflict, loadSources, type Manifest } from './importer.js';
 
 async function main() {
@@ -27,11 +28,16 @@ async function main() {
   if (!connectionString) throw new ImportConflict('IMPORT_DATABASE_URL deve indicar explicitamente o banco de destino');
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   try { console.log(JSON.stringify(await importCatalog(prisma, sources, manifest, dryRun), null, 2)); }
-  finally { await prisma.$disconnect(); }
+  finally {
+    // Cleanup must not replace a primary transaction error.
+    await prisma.$disconnect().catch((error: unknown) => {
+      console.error(JSON.stringify({ status: 'failed', stage: 'disconnect', diagnostic: catalogImportDiagnostic(error) }));
+      process.exitCode = 1;
+    });
+  }
 }
 
 main().catch((error: unknown) => {
-  // Database errors may contain connection data; do not print raw errors or URLs.
-  console.error(error instanceof ImportConflict ? error.message : 'Falha ao preparar/importar cadastros; transação revertida. Verifique arquivos, migration, destino e conflitos no banco.');
+  console.error(JSON.stringify({ status: 'failed', diagnostic: catalogImportDiagnostic(error) }));
   process.exitCode = 1;
 });
