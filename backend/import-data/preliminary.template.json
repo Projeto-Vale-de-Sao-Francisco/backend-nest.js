@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "demonstrativo": true,
+  "autorizarEscrita": false,
+  "aceitarVariedadesSomenteNosTalhoes": false,
+  "fazendas": [
+    {
+      "fazendaId": 1,
+      "empresaId": null,
+      "razaoSocialEsperada": null,
+      "unidadeArea": "ha"
+    },
+    {
+      "fazendaId": 2,
+      "empresaId": null,
+      "razaoSocialEsperada": null,
+      "unidadeArea": "ha"
+    },
+    {
+      "fazendaId": 3,
+      "empresaId": null,
+      "razaoSocialEsperada": null,
+      "unidadeArea": "ha"
+    }
+  ]
+}
