@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
 import {
   cp,
   mkdir,
@@ -52,9 +53,32 @@ let oldFks: unknown;
 let originalHashes: string[];
 let legacyCommon: unknown;
 
+function resolvePrismaExecutable(): string {
+  const packagePath = createRequire(import.meta.url).resolve(
+    'prisma/package.json',
+  );
+  const manifest: unknown = JSON.parse(readFileSync(packagePath, 'utf8'));
+  assert(manifest && typeof manifest === 'object' && 'bin' in manifest);
+  const bin = manifest.bin;
+  assert(
+    bin &&
+      typeof bin === 'object' &&
+      'prisma' in bin &&
+      typeof bin.prisma === 'string' &&
+      bin.prisma.trim().length > 0,
+    'Installed Prisma package must declare bin.prisma',
+  );
+  const executable = resolve(dirname(packagePath), bin.prisma);
+  assert(
+    statSync(executable, { throwIfNoEntry: false })?.isFile(),
+    'Installed Prisma CLI executable does not exist',
+  );
+  return executable;
+}
+
 function migrate(command: 'deploy' | 'status') {
   assert(temporary);
-  const cli = createRequire(import.meta.url).resolve('prisma');
+  const cli = resolvePrismaExecutable();
   const result = spawnSync(
     process.execPath,
     [cli, 'migrate', command, '--config', join(temporary, 'prisma.config.ts')],
