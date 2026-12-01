@@ -50,7 +50,7 @@ export class MercadoAnalyticsService {
         Object.fromEntries(
           Object.entries(row).map(([field, value]) => [
             field,
-            ['data_base', 'data_alvo'].includes(field) && value instanceof Date
+            ['data', 'data_base', 'data_alvo'].includes(field) && value instanceof Date
               ? value.toISOString().slice(0, 10)
               : value,
           ]),

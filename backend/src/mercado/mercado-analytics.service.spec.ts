@@ -18,6 +18,23 @@ describe('Mercado analytics (Prisma simulado)', () => {
   });
   const sql = (): Prisma.Sql => db.$queryRaw.mock.calls[0][0];
 
+  it.each(['serie', 'referencias'] as const)(
+    '%s serializa data como calendário UTC e preserva texto, nulos, zeros e timestamps',
+    async (method) => {
+      db.$queryRaw.mockResolvedValue([
+        { data: new Date('2026-12-01T00:00:00Z'), preco_atual: 0, gerado_em: new Date('2026-12-01T16:44:00Z') },
+        { data: '2026-11-30', preco_atual: null },
+        { data: null },
+      ]);
+      expect((await service[method]({})).dados).toEqual([
+        { data: '2026-12-01', preco_atual: 0, gerado_em: '2026-12-01T16:44:00.000Z' },
+        { data: '2026-11-30', preco_atual: null },
+        { data: null },
+      ]);
+      expect(db.$executeRaw).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     ['serie', 'mercado_serie'],
     ['referencias', 'mercado_referencias'],
