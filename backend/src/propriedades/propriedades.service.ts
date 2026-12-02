@@ -82,7 +82,7 @@ export class PropriedadesService {
     const links = await this.authorization.memberships(user);
     const ids = links.filter((link) => write
       ? link.papel_vinculo === 'PROPRIETARIO'
-      : this.authorization.permissions(link.papel_vinculo).length > 0,
+      : (user.visitante === true && link.papel_vinculo === 'VISITANTE') || this.authorization.permissions(link.papel_vinculo).length > 0,
     ).map((link) => link.propriedade_id);
     if (write && !ids.length) throw new ForbiddenException('Sem vínculo ativo de proprietário');
     return {

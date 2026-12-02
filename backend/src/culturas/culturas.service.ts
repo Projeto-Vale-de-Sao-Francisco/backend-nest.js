@@ -21,14 +21,17 @@ export class CulturasService {
     });
   }
 
-  findAll() {
+  findAll(propertyIds?: readonly number[]) {
     return this.prisma.cultura.findMany({
+      ...(propertyIds ? { where: { talhoes: { some: { talhao: { propriedade_id: { in: [...propertyIds] } } } } } } : {}),
       orderBy: [{ nome: 'asc' }, { id: 'asc' }],
     });
   }
 
-  async findOne(id: number) {
-    const cultura = await this.prisma.cultura.findUnique({ where: { id } });
+  async findOne(id: number, propertyIds?: readonly number[]) {
+    const cultura = propertyIds
+      ? await this.prisma.cultura.findFirst({ where: { id, talhoes: { some: { talhao: { propriedade_id: { in: [...propertyIds] } } } } } })
+      : await this.prisma.cultura.findUnique({ where: { id } });
     if (!cultura) throw new NotFoundException('Cultura não encontrada');
     return cultura;
   }

@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { LoginDto } from './dto/login.dto.js';
 
 export interface AuthenticatedUser {
+  visitante?: true;
   id: number;
   nome: string;
   email: string;
@@ -12,6 +13,7 @@ export interface AuthenticatedUser {
 }
 
 export interface JwtPayload {
+  visitante?: true;
   sub: number;
   email: string;
   tipo: 'ADMIN' | 'PROPRIETARIO' | 'PRODUTOR' | 'AGRONOMO' | 'COMUM';

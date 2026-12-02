@@ -15,6 +15,9 @@ import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { CulturasService } from './culturas.service.js';
 import { CreateCulturaDto } from './dto/create-cultura.dto.js';
 import { UpdateCulturaDto } from './dto/update-cultura.dto.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthenticatedUser } from '../auth/auth.service.js';
+import { VISITOR_PROPERTIES } from '../auth/visitor-policy.js';
 
 @Controller('culturas')
 @UseGuards(JwtAuthGuard, ClassifiedGuard)
@@ -29,13 +32,13 @@ export class CulturasController {
   }
 
   @Get()
-  findAll() {
-    return this.culturas.findAll();
+  findAll(@CurrentUser() user?: AuthenticatedUser) {
+    return this.culturas.findAll(user?.visitante ? VISITOR_PROPERTIES : undefined);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.culturas.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() user?: AuthenticatedUser) {
+    return this.culturas.findOne(id, user?.visitante ? VISITOR_PROPERTIES : undefined);
   }
 
   @Patch(':id')

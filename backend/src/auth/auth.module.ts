@@ -10,6 +10,11 @@ import { AuthService } from './auth.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { APP_GUARD } from '@nestjs/core';
+import { VisitorController } from './visitor.controller.js';
+import { VisitorService } from './visitor.service.js';
+import { VisitorRateGuard } from './visitor-rate.guard.js';
+import { VisitorBoundaryGuard } from './visitor-boundary.guard.js';
 
 @Global()
 @Module({
@@ -26,8 +31,9 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, JwtAuthGuard, RolesGuard, AuthorizationService, PropertyGuard, ClassifiedGuard],
+  controllers: [AuthController, VisitorController],
+  providers: [AuthService, JwtStrategy, JwtAuthGuard, RolesGuard, AuthorizationService, PropertyGuard, ClassifiedGuard,
+    VisitorService, VisitorRateGuard, { provide: APP_GUARD, useClass: VisitorBoundaryGuard }],
   exports: [AuthService, JwtModule, PassportModule, JwtAuthGuard, RolesGuard, AuthorizationService, PropertyGuard, ClassifiedGuard],
 })
 export class AuthModule {}

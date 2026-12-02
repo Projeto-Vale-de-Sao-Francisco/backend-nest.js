@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import type { AuthenticatedUser } from './auth.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { VISITOR_PROPERTIES } from './visitor-policy.js';
 
 export const OPERATIONS = [
   'lotes:consultar', 'lotes:editar', 'devices:consultar', 'devices:editar',
@@ -17,6 +18,7 @@ export type PropertyRole = 'PROPRIETARIO' | 'PRODUTOR' | 'AGRONOMO';
 export type PropertyScope = number[] | null;
 export type Resource = 'lotes' | 'devices' | 'readings' | 'alerts' | 'dashboard';
 const READ = OPERATIONS.filter((op) => op.endsWith(':consultar'));
+const VISITOR_READ: readonly Operation[] = READ.filter((op) => op !== 'alerts:consultar');
 const POLICY: Record<PropertyRole, readonly Operation[]> = {
   PROPRIETARIO: OPERATIONS,
   PRODUTOR: [...READ, 'lotes:editar', 'alerts:visualizar'],
@@ -28,6 +30,7 @@ export class AuthorizationService {
   constructor(private readonly prisma: PrismaService) {}
 
   assertGlobalOperation(user: AuthenticatedUser, operation: string): void {
+    if (user.visitante) throw new ForbiddenException('Visitante possui acesso somente de leitura');
     if (!(GLOBAL_OPERATIONS as readonly string[]).includes(operation) || !['ADMIN', 'PROPRIETARIO', 'PRODUTOR', 'AGRONOMO'].includes(user.tipo)) {
       throw new ForbiddenException('Operação global não autorizada');
     }
@@ -42,6 +45,7 @@ export class AuthorizationService {
     propertyId: number,
     client: Pick<Prisma.TransactionClient, 'usuario_Propriedade'> = this.prisma,
   ): Promise<void> {
+    if (user.visitante) throw new ForbiddenException('Visitante não pode gerenciar equipe');
     if (user.tipo === 'ADMIN') return;
     if (!['PROPRIETARIO', 'PRODUTOR', 'AGRONOMO'].includes(user.tipo)) {
       throw new ForbiddenException('Sem permissão para gerenciar equipe');
@@ -58,6 +62,12 @@ export class AuthorizationService {
   }
 
   async memberships(user: AuthenticatedUser) {
+    if (user.visitante) {
+      const properties = await this.prisma.propriedade.findMany({
+        where: { id: { in: [...VISITOR_PROPERTIES] } }, select: { id: true, nome: true },
+      });
+      return properties.map((propriedade) => ({ propriedade_id: propriedade.id, papel_vinculo: 'VISITANTE', propriedade }));
+    }
     if (user.tipo === 'COMUM') return [];
     return this.prisma.usuario_Propriedade.findMany({
       where: { usuario_id: user.id, status: { equals: 'ativo', mode: 'insensitive' } },
@@ -67,6 +77,10 @@ export class AuthorizationService {
 
   async scope(user: AuthenticatedUser, operation: string): Promise<PropertyScope> {
     if (!(OPERATIONS as readonly string[]).includes(operation)) throw new ForbiddenException('Operação não implementada');
+    if (user.visitante) {
+      if (!VISITOR_READ.includes(operation as Operation)) throw new ForbiddenException('Visitante possui acesso somente de leitura');
+      return [...VISITOR_PROPERTIES];
+    }
     if (user.tipo === 'ADMIN') return null;
     if (user.tipo === 'COMUM') throw new ForbiddenException('Usuário aguardando classificação');
     const ids = (await this.memberships(user))
@@ -78,6 +92,11 @@ export class AuthorizationService {
 
   async profile(user: AuthenticatedUser) {
     const links = await this.memberships(user);
+    if (user.visitante) return {
+      ...user, nome: 'Visitante SIVALE', acessoGlobal: false, somenteLeitura: true,
+      propriedades: links.map((link) => ({ ...link.propriedade, papel: 'VISITANTE', permissoes: VISITOR_READ })),
+      permissoesGlobais: ['culturas:consultar', 'mercado:consultar', 'predicoes:consultar'],
+    };
     return {
       ...user,
       acessoGlobal: user.tipo === 'ADMIN',

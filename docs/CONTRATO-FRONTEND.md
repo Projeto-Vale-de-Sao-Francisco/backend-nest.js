@@ -2144,3 +2144,12 @@ Todas as consultas usam `$queryRaw` com valores parametrizados e colunas/tabelas
 Um 503 não retorna preços, métricas ou fallback ComexStat artificiais; não expõe SQL, credenciais ou detalhes do driver. Cada endpoint faz uma consulta independente: não há promessa de snapshot único entre as quatro respostas durante troca de publicação. Não há cache novo nem alteração do cache operacional. Não há paginação/truncamento automático: retorna as linhas correspondentes disponíveis nas tabelas publicadas.
 
 Testes específicos usam Prisma simulado e JWT real nos contratos HTTP, sem chamadas externas. Incluem parametrização, horizontes, períodos, autorização global, precedência das rotas estáticas sobre `GET /mercado/:id`, serialização de nulos/zeros/datas/BigInt/Decimal e indisponibilidade sem fallback. Validação executada: `npm run build` aprovado; `npx --no-install vitest run src/mercado src/predicoes` com **267 testes aprovados em sete arquivos**, incluindo 57 testes novos e as regressões de mercado operacional, ComexStat, PTAX e cache. Lint dos arquivos deste recorte aprovado. Testes simulados não confirmam grants, tipos físicos, publicação atual ou deploy. Não houve acesso ao Aiven nem alteração de schema/migrations, importador, ferramenta de cadastros ou workflow.
+
+### Acesso visitante de demonstração (preparação local)
+
+Contrato completo, lista de consultas, escopo, limitação e erros em
+[ACESSO-VISITANTE.md](ACESSO-VISITANTE.md). `POST /auth/visitante` retorna
+`accessToken`, `user`, `expiresIn: 900`, `somenteLeitura: true` e
+`propriedadesPermitidas: [3,4,5]`, sem credenciais de entrada. Desativado por padrão
+com `VISITOR_ACCESS_ENABLED=false`; ainda não publicado. A interface deve usar
+`user.visitante` e as permissões de `/auth/me`, sem ampliar o acesso de outros COMUM.
